@@ -57,16 +57,10 @@ function W.new(s,t,record,notify,save)
         self.dead=call("PED::IS_PED_DEAD_OR_DYING","h,b->b",h,true)==true
         return true
     end
-    function self:baseHere()
-        if self.riding or call("ENTITY::IS_ENTITY_IN_AIR","h->b",self.me) or call("ENTITY::IS_ENTITY_IN_WATER","h->b",self.me) then
-            notify("Stand on dry ground to set HQ.") return
-        end
-        record.base=table.clone(self.pos)
-        save()
-        notify("HQ set. The way you face is the departure heading.")
-    end
     function self:atBase()
-        return record.base and self.pos and t.distance(record.base,self.pos)<=150
+        return self.pos and t.distance(record.base,self.pos)<=150 and math.abs(self.pos.z-record.base.z)<24
+            and not call("ENTITY::IS_ENTITY_IN_AIR","h->b",self.me)
+            and not call("ENTITY::IS_ENTITY_IN_WATER","h->b",self.me)
     end
     function self:mark(p)
         if self.pin then self.nav:remove_blip(self.pin) self.pin=nil end

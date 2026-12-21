@@ -54,7 +54,8 @@ function S.load(raw)
     end
     for _,path in S.order do r.skills[path]=num(r.skills[path],0) end
     if not S.paths[r.path] then r.path="Soldier" end
-    if type(r.base)~="table" or type(r.base.x)~="number" or type(r.base.y)~="number" or type(r.base.z)~="number" or type(r.base.h)~="number" then r.base=nil end
+    -- Fixed station reporting point, including records from the portable HQ version.
+    r.base={x=-7177.9,y=-6867.5,z=4.1,h=math.atan2(179.5,483.4)}
     return r
 end
 function S.rank(r)

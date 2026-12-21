@@ -1,12 +1,12 @@
 # VIMil
 
-A standalone military career mod for VISE on PC. Establish a base, complete basic training and build a service record across three careers. You can change specialties without losing qualifications, vehicle unlocks or rank.
+A standalone military career mod for VISE on PC. Report to Mile Zero Air Station, complete basic training and build a service record across three careers. You can change specialties without losing qualifications, vehicle unlocks or rank.
 
 ![Service terminal preview showing an air cargo assignment](docs/terminal.png)
 
 ## Install
 
-Version 0.1.0 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.2.0 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -14,8 +14,8 @@ Use `-WhatIf` to preview changes. Run the installer again to update. It backs up
 
 ## First shift
 
-1. Wait for the ready message about ten seconds after gameplay begins. Walk to a flat, open airfield and face down the runway.
-2. Open **Service** and choose **Report for duty**. This first position and heading define HQ and orient the training routes. To move HQ, go off duty and select **Set HQ here** twice within five seconds.
+1. Wait for the ready message about ten seconds after gameplay begins. Open **Service** with F6 or LB + Y and select **Mile Zero Air Station** for GPS.
+2. Travel to the marker and select **Report for duty** within 150 m on dry ground. Selecting it farther away also routes you to the station. Old saves automatically switch HQ and retain service progress.
 3. Start **Basic training** in **Academy**. Visit the three checkpoints on foot and return to HQ. This earns Private and unlocks the fleet.
 4. Pick a specialty under **Career**. Try **Perimeter watch** in **Orders** for a first assignment without a vehicle. The terminal shows what's missing for locked orders and your next promotion.
 5. Return to HQ between orders. End duty to release your issued vehicle and teammate. Your record persists across shifts, while active assignments and issued equipment are temporary.
@@ -29,6 +29,21 @@ Use `-WhatIf` to preview changes. Run the installer again to update. It backs up
 | Confirm / back | Enter / Backspace | A / B |
 | Simulator steering and climb | Arrow keys | Left stick |
 | Decrease / increase throttle | Q / E | LB / RB |
+
+## Mile Zero Air Station
+
+HQ is fixed at the station point (-7177.9, -6867.5, 4.1) from the VISE world POI catalog. **Service** shows clearance and GPS destinations for each sector.
+
+| Sector | Access |
+| --- | --- |
+| General gates, HQ and north station | Everyone, including off duty |
+| Motor pool | On duty from Private |
+| Flight operations | On duty with a Pilot simulator pass while serving as Pilot, tier 2 Engineer while serving as Engineer, or any Sergeant or higher |
+| Station command | On duty from Lieutenant |
+
+Approach facing the door or gate with the terminal closed. VIMil checks the object ahead within 5 m on foot or 20 m in a vehicle. It requests an unlock and opening for approved access, or closure and locking for restricted access. It attempts to restore the previous state when you move 28 m away, end duty or unload the mod.
+
+The five station points come from the game catalog. The sector names, boundaries and clearance levels are gameplay choices. Physical doors have not been surveyed in-game. Detection requires a streamed object registered as a door. Scenery, scripted barriers and entrances outside the estimated perimeter may not respond. The mod logs the first encounter with each detected door in `vise.log` under `VIMil | Mile Zero`. Entries in `A.doors` in `vimil_station.luau` can assign a surveyed ID to a specific sector.
 
 ## Careers and fleet
 
@@ -77,6 +92,6 @@ Every 200 service XP adds a level. Rank also requires completed field assignment
 
 Run `python tests/run.py` with the Luau CLI on PATH, or pass the path to the Luau executable as the first argument. The tests exercise career rules, field routes and the terminal in a simulated VISE host. Both images above are previews rendered from the display code with sample data.
 
-Routes are relative to HQ and cannot detect every obstacle. Relocate HQ if checkpoints land inside buildings or across water. Recognition depends on supported NPC models. Live vehicle streaming, NPC behavior, controller bindings and flight handling still need an in-game test.
+Routes are relative to HQ and cannot detect every obstacle. Checkpoint placement and runway alignment still need an in-game survey. Recognition depends on supported NPC models. Live vehicle streaming, NPC behavior, controller bindings and flight handling still need an in-game test.
 
 Licensed under [GPL-3.0](LICENSE). Game assets and the VISE runtime are separate and are not distributed here.

@@ -4,6 +4,7 @@ local S=require("vimil_service")
 local T=require("vimil_training")
 local World=require("vimil_world")
 local Render=require("vimil_display")
+local Station=require("vimil_station")
 local state=S.load(vise.storage.get("service_v1"))
 local ctx={record=state,service=S,training=T,duty=false,clock=0,ready=false,tab=1,row=1,
     pages={"Service","Career","Academy","Orders","Fleet","Personnel","Log"},selection={}}
@@ -15,6 +16,7 @@ local function notify(text)
 end
 local w=World.new(S,T,state,notify,save)
 ctx.world=w
+local access=Station.new(S,state,w,notify)
 local function award(...)
     local message=S.award(state,...)
     save()
@@ -28,6 +30,7 @@ local function finish(reason)
 end
 local function standDown()
     ctx.job,ctx.target,ctx.sim,ctx.quiz=nil,nil,nil,nil
+    access:clear()
     ctx.duty=false
     w:cleanup()
     save()
@@ -142,18 +145,11 @@ local function rows()
         for i,a in q[2] do add(a,tostring(i),q[1],function() answer(i) end) end
     elseif ctx.tab==1 then
         if not ctx.duty then
-            add("Report for duty","JOIN","On your first shift, stand outside on flat ground. Your current position and facing become HQ.",function()
-                if not state.base then w:baseHere() end
-                if not state.base then return end
-                if not w:atBase() then w:route(state.base) notify("Return to HQ. Route set.") return end
+            add("Report for duty","JOIN","Check in within 150 m of Mile Zero Air Station HQ. Select from elsewhere for GPS.",function()
+                if not w:atBase() then w:route(state.base) ctx.close=true notify("GPS set to Mile Zero Air Station.") return end
                 ctx.duty=true
+                save()
                 notify("On duty. "..(if state.cert.basic then "Choose Orders." else "Start Basic training in Academy."))
-            end)
-            add("Set HQ here","BASE","Use a flat open area near a runway. Face down the runway to orient courses. Confirm twice.",function()
-                if not ctx.confirm or ctx.confirm<ctx.clock then
-                    ctx.confirm=ctx.clock+5 notify("Select Set HQ here again within 5 seconds.") return
-                end
-                ctx.confirm=nil w:baseHere()
             end)
         else
             if ctx.job then
@@ -165,8 +161,10 @@ local function rows()
             end
             add("End duty","SAVE","End active orders, release issued assets and save progress.",standDown)
         end
-        if state.base then
-            add("Route to HQ","GPS","Mark the saved base on your map.",function() w:route(state.base) ctx.close=true end)
+        for _,z in Station.zones do
+            local label=if z.key=="hq" then "Mile Zero Air Station" else z.name
+            local status=if z.key=="hq" then "GPS" elseif Station.allowed(z,S,state,ctx.duty) then "OPEN" else "LOCKED"
+            add(label,status,z.rule.." Select for GPS.",function() w:route(z) ctx.close=true notify("Route set to "..label) end)
         end
     elseif ctx.tab==2 then
         for _,path in S.order do
@@ -306,6 +304,7 @@ local function tick(dt)
     ctx.clock+=dt
     if ctx.expires and ctx.clock>=ctx.expires then ctx.notice=nil end
     if not vise.native.available() or not w:sample() or w.dead then
+        if vise.native.available() then access:clear() end
         ctx.ready=false
         readyTime=0
         if ctx.open then UI.unfocus(panel) end
@@ -327,6 +326,7 @@ local function tick(dt)
         if ctx.open then UI.unfocus(panel) else open() end
     end
     local action=not UI.busy() and (vise.input.just_pressed("F5") or chord("X"))
+    access:tick(dt,ctx.duty,not UI.busy())
     if ctx.duty then runJob(dt,action) end
     UI.tick(dt)
 end
@@ -343,9 +343,10 @@ vise.on_tick(function(dt)
     end
 end)
 vise.events.on("vise.mods.restore_all",function()
+    access:clear()
     if ctx.open then UI.unfocus(panel) end
     if ctx.duty then standDown() end
 end)
 vise.on_unload(function(reason)
-    if reason~="shutdown" and vise.native.available() then w:cleanup() end
+    if reason~="shutdown" and vise.native.available() then access:clear() w:cleanup() end
 end)

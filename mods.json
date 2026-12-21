@@ -2,7 +2,7 @@
   "schema": "vise.mod_package.v1",
   "id": "vimil",
   "name": "VIMil",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "luau",
   "author": "Skila1",
   "target_build": "1.0.2.1",
@@ -13,6 +13,7 @@
     "scripts/lib/vimil_service.luau",
     "scripts/lib/vimil_training.luau",
     "scripts/lib/vimil_world.luau",
+    "scripts/lib/vimil_station.luau",
     "scripts/lib/vimil_display.luau"
   ],
   "controls": {

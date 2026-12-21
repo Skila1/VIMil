@@ -5,11 +5,30 @@ local function no() return false end
 local key,focus,tick,hud,restore,stored
 local occupied,spawned,motor,driving=false,false,false,false
 local here={x=0,y=0,z=1,h=0}
+stored={base=table.clone(here),credits=255}
+local door,locked,angle,rays=false,true,0,0
 local car={}
 local assigned=false
 local released=false
 local textCount=0
+local gps
 local function native(n,sig,h,...)
+    if n=="SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE" then rays+=1 return if door then 1 else 0 end
+    if n=="SHAPETEST::GET_SHAPE_TEST_RESULT" then
+        local hit,point,_,entity=...
+        buffer.writei32(hit,0,1)
+        buffer.writef32(point,0,here.x)
+        buffer.writef32(point,4,here.y+1)
+        buffer.writef32(point,8,here.z)
+        buffer.writestring(entity,0,"door-handle00001")
+        return 2
+    end
+    if n=="ENTITY::IS_ENTITY_AN_OBJECT" then return h=="door-handle00001" end
+    if n=="OBJECT::_GET_DOOR_FROM_ENTITY" then return "0xABCD" end
+    if n=="OBJECT::_IS_LOCKED_DOOR" then return locked end
+    if n=="OBJECT::_GET_DOOR_OPEN_RATIO" then return angle end
+    if n=="OBJECT::_REQUEST_SET_DOOR_FLAGS" then local _,_,v=... locked=v==1 end
+    if n=="OBJECT::_SET_DOOR_OPEN_RATIO" then angle=(...) end
     if n=="ENTITY::GET_ENTITY_FORWARD_VECTOR" then return 0,1,0 end
     if n=="ENTITY::IS_ENTITY_IN_WATER" or n=="PED::IS_PED_DEAD_OR_DYING" then return false end
     if n=="CAMERA::IS_SCREEN_FADED_IN" or n=="STREAMING::HAS_MODEL_LOADED" then return true end
@@ -54,7 +73,7 @@ local modules={ui_kit=ui,vise_helpers={entity_exists=function(h) return h=="me" 
         local p=if h=="vehicle-handle01" then car else here
         return true,p.x,p.y,p.z
     end},
-    world_nav={BlipTracker={new=function() return {tick=noop,cleanup=noop,add_coord_blip=yes,remove_blip=noop} end},
+    world_nav={BlipTracker={new=function() return {set_waypoint=function(_,x,y,z) gps={x,y,z} return true end,tick=noop,cleanup=noop,add_coord_blip=yes,remove_blip=noop} end},
         resolve_ground_z=function(x,y,z) return z,true end},
     npc_director={Director={new=function() return {tick=noop,cleanup=function() released=true end,
         spawn_async=function(self,opts,fn) fn("buddy") end} end}},
@@ -73,12 +92,40 @@ waitFor(11)
 press("F6")
 assert(ctx.open and focus)
 press("accept")
+assert(not ctx.duty and rays==0 and not ctx.open)
+assert(stored.base.x==-7177.9 and stored.credits==255)
+assert(gps[1]==-7177.9 and gps[2]==-6867.5 and gps[3]==4.1)
+local function allowed(i,duty) return Station.allowed(Station.zones[i],S,state,duty) end
+assert(allowed(1,false) and allowed(2,false) and not allowed(3,true))
+for _,zone in Station.zones do assert(Station.sector(zone)==zone) end
+assert(not Station.sector({x=0,y=0,z=3}))
+here=table.clone(stored.base)
+door=true
+waitFor(2)
+assert(not locked and angle==1)
+here=Station.zones[5]
+waitFor(1)
+assert(locked and angle==0)
+door=false
+here=table.clone(stored.base)
+waitFor(1)
+press("F6") press("accept")
 assert(ctx.duty and stored.base)
 press("right") press("right")
 press("accept")
 assert(not ctx.open and ctx.job.id=="basic")
 for _,step in ctx.job.route do here=step.point waitFor(step.hold+0.3) end
 assert(not ctx.job and stored.cert.basic)
+assert(allowed(3,true) and not allowed(3,false) and not allowed(4,true))
+state.path="Engineer"
+state.skills.Engineer=120
+assert(allowed(4,true))
+state.path="Pilot"
+assert(not allowed(4,true))
+state.cert.sim=true
+assert(allowed(4,true) and not allowed(4,false))
+state.cert.sim=nil
+state.path="Soldier"
 press("F6")
 press("down") press("accept")
 assert(ctx.sim)
@@ -95,7 +142,19 @@ assert(w.asset and w.asset.v.id=="mesa" and stored.owned.mesa)
 press("right") press("accept")
 assert(assigned and w.buddy)
 press("back")
+here=Station.zones[5]
+door=true locked=false angle=0.65
+waitFor(1)
+assert(locked and angle==0)
+state.xp=1650 state.jobs=8
+assert(allowed(4,true) and not allowed(5,true))
+state.cert.command=true
+assert(allowed(5,true) and not allowed(5,false))
+waitFor(1)
+assert(not locked and angle==1)
 restore()
+assert(not locked and angle==0.65)
+print("PASS: Mile Zero migration, GPS, general entry, qualification and rank checks, access changes and restoration")
 assert(not ctx.duty and not assigned and released and not w.asset)
 assert(textCount>200)
 print("PASS: integrated terminal, basic course, simulator, blocked and successful delivery, personnel recognition and cleanup")
