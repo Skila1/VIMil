@@ -1,0 +1,308 @@
+-- VISE adapter. Only session-local handles live here.
+local H=require("vise_helpers")
+local Nav=require("world_nav")
+local Vehicles=require("vehicle_helpers")
+local NPC=require("npc_director")
+local W={}
+local models={
+    ["0x3FDCA8BFD9F800AE"]="Security detail", -- vise-validate: model-hash
+    ["0x4A7B7AF98F05BE42"]="Base personnel", -- vise-validate: model-hash
+    ["0x6CDD53B4F85A54FC"]="Flight crew", -- vise-validate: model-hash
+    ["0x259E5332EA9FC78A"]="Duty officer", -- vise-validate: model-hash
+    ["0x7C1609848CA49D85"]="Coast Guard", -- vise-validate: model-hash
+    ["0x12CD96FF8452592A"]="Coast Guard", -- vise-validate: model-hash
+    ["0xBE4BEFBBA7BE8A4D"]="Coast Guard", -- vise-validate: model-hash
+}
+local function call(name,sig,...)
+    local ok,a,b,c=pcall(vise.native.call,name,sig,...)
+    if ok then return a,b,c end
+    return nil
+end
+local function valid(h) return type(h)=="string" and H.entity_exists(h) end
+local function position(h)
+    if not valid(h) then return nil end
+    local ok,x,y,z=H.entity_coords(h)
+    if not ok then return nil end
+    local fx,fy=call("ENTITY::GET_ENTITY_FORWARD_VECTOR","h->v3",h)
+    return {x=x,y=y,z=z,h=if fx and fy then math.atan2(-fx,fy) else 0}
+end
+local function occupied(me,p,r)
+    return call("MISC::IS_POSITION_OCCUPIED","v3,f32,b,b,b,b,b,h,b->b",p.x,p.y,p.z,r,false,true,true,false,false,me,false)~=false
+end
+local function same(h,hash)
+    if not valid(h) then return false end
+    local m=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+    return type(m)=="string" and string.lower(m)==string.lower(hash)
+end
+local function find(p,v)
+    for _,flags in {70,0,127,-1} do
+        local h=call("VEHICLE::GET_CLOSEST_VEHICLE","v3,f32,u64,i32->h",p.x,p.y,p.z,12,v.model,flags)
+        if same(h,v.model) then return h end
+    end
+    return nil
+end
+local function releaseModel(pending)
+    if pending then call("STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED","u64->",pending.v.model) end
+end
+function W.new(s,t,record,notify,save)
+    local self={nav=Nav.BlipTracker.new(),cast=NPC.Director.new(),people={},scan=0,radio=0}
+    local pedBuf=buffer.create(16)
+    function self:sample()
+        local h=H.player_ped()
+        local p=position(h)
+        if not p then return false end
+        self.me,self.pos=h,p
+        self.riding=Vehicles.current_vehicle(h)
+        if not valid(self.riding) then self.riding=nil end
+        self.dead=call("PED::IS_PED_DEAD_OR_DYING","h,b->b",h,true)==true
+        return true
+    end
+    function self:baseHere()
+        if self.riding or call("ENTITY::IS_ENTITY_IN_AIR","h->b",self.me) or call("ENTITY::IS_ENTITY_IN_WATER","h->b",self.me) then
+            notify("Stand on dry ground to set HQ.") return
+        end
+        record.base=table.clone(self.pos)
+        save()
+        notify("HQ set. The way you face is the departure heading.")
+    end
+    function self:atBase()
+        return record.base and self.pos and t.distance(record.base,self.pos)<=150
+    end
+    function self:mark(p)
+        if self.pin then self.nav:remove_blip(self.pin) self.pin=nil end
+        if p then self.pin=self.nav:add_coord_blip(p.x,p.y,p.z) end
+    end
+    function self:route(p)
+        if p then self.nav:set_waypoint(p.x,p.y,p.z,0) end
+    end
+    function self:release()
+        local a=self.asset
+        if a and #a.h==16 and same(a.h,a.v.model) then
+            local b=buffer.create(16)
+            buffer.writestring(b,0,a.h,16)
+            call("ENTITY::SET_VEHICLE_AS_NO_LONGER_NEEDED","buf->",b)
+        end
+        self.asset=nil
+        releaseModel(self.pending)
+        self.pending=nil
+    end
+    function self:issue(v)
+        if self.pending then notify("A delivery is already pending.") return end
+        if not self:atBase() or self.riding then notify("Stand near HQ, facing a clear area.") return end
+        local reason=s.fleetLock(record,v)
+        if reason then notify(reason) return end
+        local p=t.point(self.pos,0,if v.air then 24 else 10)
+        p.h=self.pos.h
+        local z,hit=Nav.resolve_ground_z(p.x,p.y,p.z,p.z)
+        if not hit or math.abs(z-p.z)>3 then notify("Choose a flatter stretch of ground.") return end
+        local water=buffer.create(16)
+        if call("WATER::GET_WATER_HEIGHT_NO_WAVES","v3,buf->b",p.x,p.y,z+3,water)
+            and buffer.readf32(water,0)>=z-0.15 then
+            notify("Delivery point is underwater. Face dry pavement.") return
+        end
+        p.z=z+0.4
+        if occupied(self.me,p,if v.air then 12 else 5) or find(p,v) then
+            notify("Delivery area blocked. Face open pavement.") return
+        end
+        call("STREAMING::REQUEST_MODEL","u64->",v.model)
+        self.pending={v=v,p=p,age=0}
+        notify("Request sent for "..v.name)
+    end
+    function self:delivery(dt)
+        local q=self.pending
+        if not q then return end
+        q.age+=dt
+        local p,v=q.p,q.v
+        if q.age>10 or t.distance(self.pos,p)>65 then
+            releaseModel(q) self.pending=nil
+            notify("Delivery unconfirmed. No credits spent.") return
+        end
+        if not q.sent then
+            if not call("STREAMING::HAS_MODEL_LOADED","u64->b",v.model) then return end
+            if occupied(self.me,p,if v.air then 12 else 5) or find(p,v) then
+                releaseModel(q) self.pending=nil notify("Delivery area no longer clear.") return
+            end
+            q.sent=call("VISE::_CREATE_VEHICLE","u64,v3,f32->i32",v.model,p.x,p.y,p.z,p.h)==1
+            return
+        end
+        local h=find(p,v)
+        if not h or valid(call("VEHICLE::GET_DRIVER_OF_VEHICLE","h->h",h)) then return end
+        local here=position(h)
+        if not here or t.distance(p,here)>10 then return end
+        self:release()
+        call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",h,true,true)
+        call("ENTITY::SET_ENTITY_VISIBLE","h,b->",h,true)
+        call("ENTITY::SET_ENTITY_ALPHA","h,i32,b->",h,255,false)
+        call("VEHICLE::SET_VEHICLE_DOORS_LOCKED","h,i32->",h,1)
+        call("VEHICLE::SET_VEHICLE_ENGINE_ON","h,b,b,b->",h,false,true,false)
+        self.asset={h=h,v=v,fuel=if v.air then 35 else 100}
+        if not record.owned[v.id] then
+            record.credits-=v.cost
+            record.owned[v.id]=true
+            save()
+        end
+        notify(v.name.." delivered. Ownership recorded.")
+    end
+    function self:park()
+        local a=self.asset
+        if not a or not same(a.h,a.v.model) then notify("No issued vehicle nearby.") return end
+        local p=position(a.h)
+        if not p or t.distance(self.pos,p)>18 or (call("ENTITY::GET_ENTITY_SPEED","h->f32",a.h) or 100)>1 then
+            notify("Stop beside your issued vehicle.") return
+        end
+        local driver=call("VEHICLE::GET_DRIVER_OF_VEHICLE","h->h",a.h)
+        if valid(driver) and driver~=self.me then notify("Vehicle occupied.") return end
+        call("VEHICLE::SET_VEHICLE_ENGINE_ON","h,b,b,b->",a.h,false,true,false)
+        notify("Shutdown requested. Exit to begin service.")
+    end
+    local function friendly(h,role,owned)
+        if h==self.me or self.people[h] or not valid(h) then return end
+        local original=call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)
+        local group=call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",self.me)
+        if original and group and original~=group then
+            call("PED::SET_PED_RELATIONSHIP_GROUP_HASH","h,u32->",h,group)
+        end
+        if call("PED::IS_PED_IN_COMBAT","h,h->b",h,self.me) then
+            call("TASK::CLEAR_PED_TASKS","h,b->",h,true)
+        end
+        self.people[h]={original=original,group=group,role=role,owned=owned}
+    end
+    local function restore(h,a)
+        if valid(h) and a.original and a.group~=a.original and call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)==a.group then
+            call("PED::SET_PED_RELATIONSHIP_GROUP_HASH","h,u32->",h,a.original)
+        end
+        if a.order and valid(h) then call("TASK::CLEAR_PED_TASKS","h,b->",h,true) end
+    end
+    function self:muster()
+        if self.recruiting or valid(self.buddy) then notify("A teammate is already assigned.") return end
+        if not self:atBase() or self.riding then notify("Muster on foot near HQ.") return end
+        local point=t.point(self.pos,2,4)
+        if occupied(self.me,point,1.5) then notify("Clear the muster point ahead.") return end
+        self.recruiting=true
+        local model=if record.path=="Pilot" then "0x6CDD53B4F85A54FC" else "0x3FDCA8BFD9F800AE" -- vise-validate: model-hash
+        self.cast:spawn_async({model=model,x=point.x,y=point.y,z=point.z,heading=self.pos.h+math.pi,
+            snap_ground=true,visible=true,mission_entity=true,behavior="none"},function(h)
+            self.recruiting=false
+            if not valid(h) then notify("Muster failed. Try open ground.") return end
+            self.buddy=h
+            friendly(h,"Assigned teammate",true)
+            notify("Teammate ready. Use Personnel for orders.")
+        end)
+    end
+    function self:order(mode)
+        local h=self.near or self.buddy
+        local a=h and self.people[h]
+        if not a or not valid(h) then notify("Approach military personnel or muster a teammate.") return end
+        local rank,title=s.rank(record)
+        if mode=="brief" then
+            notify(a.role.." / "..title..", "..(if a.order then "current orders: "..a.order else "standing by."))
+            return
+        end
+        if not a.owned and rank<3 then notify("Corporal rank required for local orders.") return end
+        if mode=="dismiss" then
+            restore(h,a)
+            if a.owned then self.cast:release(h) self.buddy=nil end
+            self.people[h]=nil
+            self.near=nil
+        else
+            a.order=mode
+            a.seconds=0
+            if mode=="follow" then
+                call("TASK::TASK_GO_TO_ENTITY","h,h,i32,f32,f32->",h,self.me,30000,3,2)
+            elseif mode=="hold" then
+                call("TASK::TASK_STAND_STILL","h,i32->",h,60000)
+            elseif mode=="patrol" then
+                call("TASK::TASK_WANDER_STANDARD","h,f32,i32->",h,1,0)
+            end
+        end
+        notify(a.role.." / "..title..", acknowledged: "..mode)
+    end
+    function self:personnel(dt)
+        self.scan-=dt
+        self.radio-=dt
+        if self.scan>0 then return end
+        self.scan=0.65
+        local p=self.pos
+        if not self.riding then
+            for i=1,6 do
+                local dx,dy=math.sin(i*math.pi/3)*4,math.cos(i*math.pi/3)*4
+                buffer.fill(pedBuf,0,0)
+                if call("PED::GET_CLOSEST_PED","v3,f32,b,b,buf,b,b,b,b->b",p.x+dx,p.y+dy,p.z,3.9,true,true,pedBuf,false,false,false,false) then
+                    local h=buffer.tostring(pedBuf)
+                    if valid(h) and h~=self.me and not self.people[h] then
+                        local m=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+                        local role=if type(m)=="string" then models["0x"..string.upper(string.sub(m,3))] else nil
+                        if role then friendly(h,role,false) end
+                    end
+                end
+            end
+        end
+        self.near=nil
+        local best=8
+        for h,a in self.people do
+            local at=position(h)
+            local distance=if at then t.distance(p,at) else math.huge
+            if not at or call("PED::IS_PED_DEAD_OR_DYING","h,b->b",h,true) or (distance>65 and not a.owned) then
+                restore(h,a)
+                self.people[h]=nil
+                if h==self.buddy then self.buddy=nil end
+            else
+                if distance<best then self.near=h best=distance end
+                if a.order then a.seconds=(a.seconds or 0)+0.65 end
+                if a.order=="hold" and a.seconds>=60 then a.order=nil end
+                if a.order=="follow" and distance>6 and not self.riding and a.seconds>2 then
+                    a.seconds=0
+                    call("TASK::TASK_GO_TO_ENTITY","h,h,i32,f32,f32->",h,self.me,30000,3,2)
+                end
+            end
+        end
+        if self.near and self.radio<=0 then
+            local rank,title=s.rank(record)
+            local a=self.people[self.near]
+            if not a.met then
+                a.met=true self.radio=12
+                notify(a.role.." / "..(if rank>=6 then "Officer on deck. " else "Welcome, ")..title..".")
+            end
+        end
+    end
+    function self:field(dt,action)
+        self.nav:tick()
+        self.cast:tick(dt)
+        self:delivery(dt)
+        self:personnel(dt)
+        local a=self.asset
+        if a and not same(a.h,a.v.model) then self.asset=nil a=nil notify("Vehicle no longer available.") end
+        local h=a and a.h
+        local driver=h and self.riding==h and call("VEHICLE::GET_DRIVER_OF_VEHICLE","h->h",h)==self.me
+        local point=h and position(h)
+        local engine=h and Vehicles.is_engine_running(h)
+        local speed=if h then call("ENTITY::GET_ENTITY_SPEED","h->f32",h) or 0 else 0
+        if a and a.v.air and engine and driver then
+            a.fuel=math.max(0,a.fuel-dt*(if speed>12 then 0.12 else 0.025))
+        end
+        local teammate=position(self.buddy)
+        return {pos=self.pos,riding=self.riding,driver=driver,speed=speed,engine=engine,
+            moving=speed>0.8,airborne=h and call("ENTITY::IS_ENTITY_IN_AIR","h->b",h)==true,
+            team=teammate and t.distance(self.pos,teammate)<15,
+            assetPos=point,action=action,fuel=a and a.fuel}
+    end
+    function self:serviceable()
+        local a=self.asset
+        if not a or not valid(a.h) or Vehicles.is_engine_running(a.h) then return false end
+        local p=position(a.h)
+        return p and t.distance(self.pos,p)<16 and (call("ENTITY::GET_ENTITY_SPEED","h->f32",a.h) or 100)<0.8
+    end
+    function self:repair()
+        return self.asset and Vehicles.repair(self.asset.h,true,false)
+    end
+    function self:cleanup()
+        self:release()
+        for h,a in self.people do restore(h,a) end
+        table.clear(self.people)
+        self.buddy,self.near,self.recruiting,self.pin=nil,nil,false,nil
+        self.nav:cleanup()
+        self.cast:cleanup("release")
+    end
+    return self
+end
+return W

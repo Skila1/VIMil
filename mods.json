@@ -1,0 +1,22 @@
+{
+  "schema": "vise.mod_package.v1",
+  "id": "vimil",
+  "name": "VIMil",
+  "version": "0.1.0",
+  "type": "luau",
+  "author": "Skila1",
+  "target_build": "1.0.2.1",
+  "vise_abi": "1.1",
+  "description": "Military service, flight school, engineering and field duty.",
+  "files": [
+    "scripts/vimil.luau",
+    "scripts/lib/vimil_service.luau",
+    "scripts/lib/vimil_training.luau",
+    "scripts/lib/vimil_world.luau",
+    "scripts/lib/vimil_display.luau"
+  ],
+  "controls": {
+    "F6": "Service terminal (LB + Y)",
+    "F5": "Field action (LB + X)"
+  }
+}
