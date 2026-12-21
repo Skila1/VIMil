@@ -6,6 +6,7 @@ local key,focus,tick,hud,restore,stored
 local occupied,spawned,motor,driving=false,false,false,false
 local here={x=0,y=0,z=1,h=0}
 stored={base=table.clone(here),credits=255}
+local scenery,lookups=true,0
 local door,locked,angle,rays=false,true,0,0
 local car={}
 local assigned=false
@@ -24,7 +25,8 @@ local function native(n,sig,h,...)
         return 2
     end
     if n=="ENTITY::IS_ENTITY_AN_OBJECT" then return h=="door-handle00001" end
-    if n=="OBJECT::_GET_DOOR_FROM_ENTITY" then return "0xABCD" end
+    if n=="OBJECT::_IS_PROP_A_DOOR" then return not scenery end
+    if n=="OBJECT::_GET_DOOR_FROM_ENTITY" then lookups+=1 return "0xABCD" end
     if n=="OBJECT::_IS_LOCKED_DOOR" then return locked end
     if n=="OBJECT::_GET_DOOR_OPEN_RATIO" then return angle end
     if n=="OBJECT::_REQUEST_SET_DOOR_FLAGS" then local _,_,v=... locked=v==1 end
@@ -101,6 +103,9 @@ for _,zone in Station.zones do assert(Station.sector(zone)==zone) end
 assert(not Station.sector({x=0,y=0,z=3}))
 here=table.clone(stored.base)
 door=true
+waitFor(2)
+assert(lookups==0 and locked and angle==0)
+scenery=false
 waitFor(2)
 assert(not locked and angle==1)
 here=Station.zones[5]

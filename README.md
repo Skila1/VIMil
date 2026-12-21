@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.2.0 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.2.1 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 

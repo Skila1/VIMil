@@ -4,10 +4,10 @@ local A={}
 -- Optional surveyed door IDs take precedence over the location estimate.
 A.doors={}
 A.zones={
-    {key="hq",name="General access",x=-7177.9,y=-6867.5,z=4.1,r=165,rule="HQ and general gates open to everyone, including off duty."},
+    {key="hq",name="General access",x=-7177.9,y=-6867.5,z=4.1,r=165,rule="General gates open to all, even off duty."},
     {key="north",name="North station",x=-7357.4,y=-6384.1,z=3.6,r=135,rule="General access for all ranks."},
     {key="motor",name="Motor pool",x=-7212.5,y=-7011,z=4.1,r=68,rule="On duty, Private or higher."},
-    {key="flight",name="Flight operations",x=-6976.9,y=-6599.2,z=3.9,r=95,rule="On duty, qualified Pilot or Engineer, or Sergeant and above."},
+    {key="flight",name="Flight operations",x=-6976.9,y=-6599.2,z=3.9,r=95,rule="On duty. Pilot test, Engineer II or Sergeant+."},
     {key="command",name="Station command",x=-7143,y=-7174.4,z=4.7,r=65,rule="On duty, Lieutenant or higher."},
 }
 function A.allowed(z,s,r,duty)
@@ -87,6 +87,16 @@ function A.new(s,r,w,notify)
         local pos={x=buffer.readf32(point,0),y=buffer.readf32(point,4),z=buffer.readf32(point,8)}
         local zone=A.sector(pos)
         if not zone then return end
+        -- The game's lookup assumes a door component exists. A generic object
+        -- (including scenery at a gate) can fault inside the native.
+        if native("OBJECT::_IS_PROP_A_DOOR","h->b",h)~=true then
+            if not self.seen[h] then
+                self.seen[h]=true
+                vise.log(string.format("VIMil | Mile Zero non-door %s at %.1f %.1f %.1f",
+                    tostring(native("ENTITY::GET_ENTITY_MODEL","h->u64",h)),pos.x,pos.y,pos.z))
+            end
+            return
+        end
         local id=native("OBJECT::_GET_DOOR_FROM_ENTITY","h->u64",h)
         if type(id)~="string" or not id:match("^0[xX]%x+$") or id:match("^0[xX]0+$") or id:sub(3):lower()==string.rep("f",16) then return end
         local key=A.doors[id]
@@ -100,6 +110,10 @@ function A.new(s,r,w,notify)
         if self.timer>0 then return end
         local p=w.pos
         local near=A.sector(p,22)
+        if near and self.area~=near.key then
+            vise.log(string.format("VIMil | Mile Zero sector %s at %.1f %.1f %.1f",near.key,p.x,p.y,p.z))
+        end
+        self.area=near and near.key
         self.timer=if near then 0.32 else 1
         for id,a in self.active do
             local range=(p.x-a.pos.x)^2+(p.y-a.pos.y)^2

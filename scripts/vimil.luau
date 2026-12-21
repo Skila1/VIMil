@@ -145,7 +145,7 @@ local function rows()
         for i,a in q[2] do add(a,tostring(i),q[1],function() answer(i) end) end
     elseif ctx.tab==1 then
         if not ctx.duty then
-            add("Report for duty","JOIN","Check in within 150 m of Mile Zero Air Station HQ. Select from elsewhere for GPS.",function()
+            add("Report for duty","JOIN","Check in within 150 m of HQ. Select for GPS when away.",function()
                 if not w:atBase() then w:route(state.base) ctx.close=true notify("GPS set to Mile Zero Air Station.") return end
                 ctx.duty=true
                 save()
@@ -320,7 +320,7 @@ local function tick(dt)
             UI.hud(function() if not UI.busy() then Render.hud(UI,ctx) end end)
             ctx.registered=true
         end
-        notify("VIMil ready   /   F6 or LB + Y")
+        notify("VIMil 0.2.1 ready   /   F6 or LB + Y")
     end
     if vise.input.just_pressed("F6") or chord("Y") then
         if ctx.open then UI.unfocus(panel) else open() end

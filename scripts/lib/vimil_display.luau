@@ -21,14 +21,14 @@ function R.terminal(ui,c,rows)
     local function label(s,a,b,n,col,w,wrap) text(d,s,x+a,y+b,n,col,w,wrap) end
     local r,S=c.record,c.service
     local _,rank=S.rank(r)
-    d.round_rect(x,y,1260,760,10,bg)
+    d.rect(x,y,1260,760,bg)
     d.rect(x,y,1260,5,gold)
     for i=0,2 do
         d.line(x+32,y+44+i*10,x+55,y+32+i*10,5,gold)
         d.line(x+55,y+32+i*10,x+78,y+44+i*10,5,gold)
     end
     label("VIMIL",99,33,31,ink)
-    label("SERVICE COMMAND",229,42,15,dim)
+    label(if c.tab==1 then "MILE ZERO" else "SERVICE COMMAND",229,42,15,dim)
     label(if c.duty then "ON DUTY" else "OFF DUTY",660,40,16,if c.duty then green else dim)
     label(rank.."   /   LV "..S.level(r),812,40,16,ink,280)
     label(r.credits.." CR",1104,38,18,gold,125)
@@ -44,25 +44,31 @@ function R.terminal(ui,c,rows)
         local active=i==c.row
         local b=215+64*(i-first)
         local item=rows[i]
-        d.round_rect(x+30,y+b,606,56,4,if active then gold else panel)
+        d.rect(x+30,y+b,606,56,if active then gold else panel)
         label(item.label,48,b+18,18,if active then bg else ink,446)
         label(item.tag,502,b+20,14,if active then bg else dim,119)
     end
-    d.round_rect(x+666,y+173,564,419,6,panel)
-    label(r.path.."   /   "..select(2,S.tier(r,r.path)),691,202,20,ink,510)
-    label(r.xp.." SERVICE XP     "..r.jobs.." JOBS",691,248,15,dim)
-    bar(d,x+691,y+284,513,(r.xp%200)/200,green)
-    label(S.progress(r),691,311,16,gold,505)
-    d.rect(x+691,y+358,510,1,rail)
-    label(rows[c.row].detail,691,384,17,ink,505,true)
-    local a=c.world.asset
-    if a then
-        label(a.v.name..(if a.v.air then "   /   "..math.floor(a.fuel).."% FUEL" else "   /   ISSUED"),691,549,15,green,500)
+    d.rect(x+666,y+173,564,419,panel)
+    if c.tab==1 then
+        label("STATION ACCESS",691,202,18,green)
+        d.rect(x+691,y+251,510,1,rail)
+        label(rows[c.row].detail,691,280,18,ink,505,true)
+    else
+        label(r.path.."   /   "..select(2,S.tier(r,r.path)),691,202,20,ink,510)
+        label(r.xp.." SERVICE XP     "..r.jobs.." JOBS",691,248,15,dim)
+        bar(d,x+691,y+284,513,(r.xp%200)/200,green)
+        label(S.progress(r),691,311,16,gold,505)
+        d.rect(x+691,y+358,510,1,rail)
+        label(rows[c.row].detail,691,384,17,ink,505,true)
+        local a=c.world.asset
+        if a then
+            label(a.v.name..(if a.v.air then "   /   "..math.floor(a.fuel).."% FUEL" else "   /   ISSUED"),691,549,15,green,500)
+        end
     end
-    if c.notice then label(c.notice,34,626,17,gold,1190) end
+    if c.notice then label(c.notice:sub(1,48),34,626,17,gold,1190) end
     d.rect(x+30,y+679,1200,1,rail)
-    label(if ui.input.device()=="pad" then "LEFT / RIGHT   Tabs       UP / DOWN   Select       A   Confirm       B   Back"
-        else "LEFT / RIGHT   Tabs       UP / DOWN   Select       ENTER   Confirm       BACKSPACE   Back",32,709,15,dim,1190)
+    label(if ui.input.device()=="pad" then "LB/RB  Tabs      A  Select      B  Back"
+        else "LEFT/RIGHT  Tabs      ENTER  Select      BACKSPACE  Back",32,709,15,dim,1190)
 end
 function R.flight(ui,f)
     local d=ui.draw
