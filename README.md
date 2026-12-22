@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.6.1 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.6.2 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -78,6 +78,8 @@ Follow the markers in single file. Stop at each marker and let the column close 
 Both operational routes attempt a robbery after the first checkpoint. Hostile police and other attackers can trigger a response in any convoy. The crews request a ground team, Buzzard helicopter and LAZER jet. Air support avoids firing the pilot's weapons close to the convoy. The response is local to the assignment and leaves the player's wanted level alone.
 
 ### Controller flight maneuvers
+
+Bottcher 015A, Bottcher 020 and Airmule disable stick-triggered rolls and corkscrews. Both Bottchers use a slower boost ramp and a 2x speed limit. Their escorts stage farther out to clear the wings.
 
 In a fixed-wing aircraft, push the left stick hard left or right, let it return to center, then flick it in the same direction within 0.34 seconds. This performs a barrel roll in that direction. Tap **RB** with the second flick for a climbing double corkscrew. Holding the stick out, changing direction without centering or a partial release cannot trigger a roll.
 

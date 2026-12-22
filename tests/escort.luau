@@ -132,3 +132,19 @@ for _=1,85 do e:tick(0.1) end
 assert(issued==4 and deleted==4)
 print("PASS: delayed turns, crew filters, friendly exclusions, target support, climbing split and cleanup")
 print("PASS: no ground spawn, sustained flight, two seated pilots with flight orders, rear-left and rear-right slots, turn, landing, second flight and exit")
+
+local original=api.call
+api.call=function(n,...)
+    if n=="ENTITY::GET_ENTITY_MODEL" then return "0xC4B9356855245200" end
+    return original(n,...)
+end
+api.occupied=function(ignore,at)
+    return ignore~="lead" or T.distance(at,lead)<50
+end
+w.riding="lead"
+local big=E.new(w,api,function() end)
+for _=1,30 do big:tick(0.1) end
+assert(big.count==2 and big.large)
+big:clear()
+assert(E.large("0x719E595BD68E4625") and E.large("0x36D5B35F2DB4DECF") and not E.large("0x6C0088BE0B1440A1"))
+print("PASS: Bottcher 015A blocked inner slots, both pilots seated in wide formation")

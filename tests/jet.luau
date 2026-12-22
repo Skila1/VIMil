@@ -199,3 +199,16 @@ speed=115
 run({},1)
 assert(not jet.restoreAt and cap==130)
 print("PASS: low-flight thrust cutoff avoids abrupt speed clamp")
+
+w.riding="bottcher"
+altitude=280 w.pos.z=280
+speed=105 vx=0 vy=105 vertical=0
+local function big(n,...)
+    if n=="VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED" then return 105 end
+    return native(n,...)
+end
+jet=J.new(w,{call=big,isJet=function() return true,true end,valid=yes,hash=noop,log=noop,position=function() return {h=0,pitch=0,x=0,y=0,z=280} end},noop)
+run({},1)
+run({A=true,RT=1},120)
+assert(jet.large and jet.top==210 and math.abs(speed-210)<0.1)
+print("PASS: Bottcher full throttle boost capped at twice estimated speed")

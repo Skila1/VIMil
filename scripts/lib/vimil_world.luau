@@ -127,7 +127,9 @@ function W.new(s,t,record,notify,save)
     self.autopilot=require("vimil_autopilot").new(self,call,position,notify)
     self.jet=require("vimil_jet").new(self,{call=call,valid=valid,position=position,
         hash=vise.joaat,log=vise.log,isJet=function(h)
-            return require("vimil_escort").isJet(call("ENTITY::GET_ENTITY_MODEL","h->u64",h))
+            local aircraft=require("vimil_escort")
+            local hash=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+            return aircraft.isJet(hash),aircraft.large(hash)
         end},notify)
     self.escort=require("vimil_escort").new(self,{call=call,valid=valid,same=same,position=position,
         shooting=shooting,target=fireTarget,protect=protect,

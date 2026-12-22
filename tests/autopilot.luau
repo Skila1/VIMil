@@ -105,6 +105,14 @@ local function stick(v,busy)
     a:chase(1/30,input,busy)
 end
 air=true p.z=150
+w.jet={large=true}
+stick(0) stick(1) stick(0) stick(1)
+assert(not a.roll)
+double=true
+stick(0) stick(-1) stick(0) stick(-1)
+assert(not a.roll)
+double=false w.jet=nil
+print("PASS: large aircraft reject both roll gestures")
 stick(0) stick(1) stick(0) stick(1)
 assert(a.roll and a.roll.side==1)
 for i=1,80 do stick(1) end

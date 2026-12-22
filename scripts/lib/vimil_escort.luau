@@ -8,6 +8,11 @@ local jets={
     ["0xE083106878133705"]=true, -- vise-validate: model-hash
     ["0xA12D0ADFB58E0BC1"]=true, -- vise-validate: model-hash
 }
+function E.large(hash)
+    local key=type(hash)=="string" and "0x"..hash:sub(3):upper()
+    return key=="0x719E595BD68E4625" or key=="0xC4B9356855245200" -- vise-validate: model-hash
+        or key=="0x36D5B35F2DB4DECF" -- vise-validate: model-hash
+end
 function E.isJet(hash)
     return type(hash)=="string" and jets["0x"..hash:sub(3):upper()]==true
 end
@@ -79,6 +84,7 @@ function E.new(w,api,notify)
             call("STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED","u64->",aviator)
             log("VIMil | escort dismissed")
         end
+        self.retry=nil
         self.active,self.landed,self.count,self.airtime=nil,0,0,0
         self.lead,self.qualified,self.cancelled=nil,nil,nil
         self.wings={}
@@ -90,9 +96,20 @@ function E.new(w,api,notify)
         return {x=p.x+side*dist*math.cos(p.h)+dist*math.sin(p.h),
             y=p.y+side*dist*math.sin(p.h)-dist*math.cos(p.h),z=p.z+8,h=p.h}
     end
+    local function clearSlot(p,side,radius,normal)
+        if not self.large then
+            local at=stage(p,side,normal)
+            if not api.occupied(w.me,at,radius) then return at end
+        end
+        for _,dist in {38,50,65} do
+            local at=stage(p,side,dist)
+            at.z=p.z+15
+            if not api.occupied(self.lead,at,radius) then return at end
+        end
+    end
     local function recruit(wing,p)
-        local at=stage(p,wing.side,15)
-        if api.occupied(w.me,at,6) then return end
+        local at=clearSlot(p,wing.side,6,15)
+        if not at then return end
         wing.queued=true
         crew:spawn_async({model=aviator,x=at.x,y=at.y,z=at.z,heading=p.h,snap_ground=false,
             mission_entity=true,visible=false,block_non_temp_events=true,invincible=false,
@@ -112,8 +129,8 @@ function E.new(w,api,notify)
     end
     local function acquire(wing,p)
         if not wing.at then
-            local at=stage(p,wing.side,23)
-            if api.occupied(w.me,at,13) or api.find(at,model) then return end
+            local at=clearSlot(p,wing.side,13,23)
+            if not at or api.find(at,model) then return end
             if call("VISE::_CREATE_VEHICLE","u64,v3,f32->i32",fighter,at.x,at.y,at.z,at.h)==1 then
                 wing.at=at
                 log(string.format("VIMil | escort requested %d at %.1f %.1f %.1f",wing.side,at.x,at.y,at.z))
@@ -354,6 +371,7 @@ function E.new(w,api,notify)
             local hash=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)
             if type(hash)~="string" then return end
             self.qualified=E.isJet(hash)
+            self.large=E.large(hash)
         end
         if not self.qualified then return end
         if pilot(h)~=w.me then
@@ -381,6 +399,11 @@ function E.new(w,api,notify)
         self.landed=0
         local agl=call("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND","h,b->f32",h,true)
         if upper and (not agl or agl<100) then agl=w.pos.z end
+        if self.retry then
+            self.retry-=dt
+            if self.retry>0 then return end
+            self.retry=nil
+        end
         if self.cancelled then
             if agl and agl>100 then self.cancelled=false else return end
         end
@@ -400,7 +423,7 @@ function E.new(w,api,notify)
             self.age,self.report=0,0
             self.wings={{side=-1},{side=1}}
             for _,hash in {fighter,aviator} do call("STREAMING::REQUEST_MODEL","u64->",hash) end
-            notify("Airborne / Navy escorts inbound")
+            log("VIMil | Navy escort requested")
         end
         self.age+=dt
         crew:tick(dt)
@@ -409,8 +432,8 @@ function E.new(w,api,notify)
                 log("VIMil | escort "..wing.side.." pilot="..tostring(wing.ped~=nil).." jet="..tostring(wing.h~=nil).." joined="..tostring(wing.joined==true))
             end
             self:clear()
-            self.lead,self.cancelled=h,true
-            notify("Escort unavailable / Toggle in Service to retry")
+            self.lead,self.retry=h,15
+            notify("Escort delayed / Retrying in 15 seconds")
             return
         end
         if not call("STREAMING::HAS_MODEL_LOADED","u64->b",fighter) or not call("STREAMING::HAS_MODEL_LOADED","u64->b",aviator) then return end
@@ -438,7 +461,10 @@ function E.new(w,api,notify)
         end
         local count=0
         for _,wing in self.wings do
-            if not wing.queued then recruit(wing,p) end
+            if not wing.queued and self.age>=(wing.nextTry or 0) then
+                wing.nextTry=self.age+0.25
+                recruit(wing,p)
+            end
             if not valid(wing.ped) then continue end
             if not wing.h then acquire(wing,p) end
             local delay=math.min(if wing.side<0 then 0.32 else 0.44,65/math.max(speed,1))

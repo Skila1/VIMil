@@ -381,7 +381,7 @@ local function tick(dt)
             UI.hud(function() if not UI.busy() then Render.hud(UI,ctx) end end)
             ctx.registered=true
         end
-        notify("VIMil 0.6.1 ready   /   F6 or "..(if w.riding then "RB" else "LB").." + Y")
+        notify("VIMil 0.6.2 ready   /   F6 or "..(if w.riding then "RB" else "LB").." + Y")
     end
     if vise.input.just_pressed("F6") or chord("Y") then
         if ctx.open then UI.unfocus(panel) else open() end

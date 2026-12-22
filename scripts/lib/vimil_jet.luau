@@ -86,7 +86,12 @@ function J.new(w,api,notify)
         self.normal=math.clamp(math.max(130,estimate,speed),130,165)
         -- A 650 m/s velocity command measured 635-636 on the LAZER at 30 Hz.
         -- Allow a small margin for drag between ticks.
-        self.top=self.normal*5.20
+        if self.large then
+            self.normal=if estimate>0 then estimate else 130
+            self.top=self.normal*2
+        else
+            self.top=self.normal*5.20
+        end
         self.restoreAt=nil
         self.cap=true
         call("ENTITY::SET_ENTITY_MAX_SPEED","h,f32->",h,self.top+20)
@@ -117,7 +122,8 @@ function J.new(w,api,notify)
                 return false
             end
         else
-            b.speed=math.min(self.top,b.speed+dt*(155+195*math.exp(-b.time*3)))
+            local accel=if self.large then 42 else 155+195*math.exp(-b.time*3)
+            b.speed=math.min(self.top,b.speed+dt*accel)
         end
         -- Ordinary boost changes speed only. Vector exit alone explicitly
         -- redirects the jet along the nose chosen during the stall.
@@ -275,7 +281,8 @@ function J.new(w,api,notify)
         if self.h~=h then
             self:stop()
             self.h=h
-            self.jet=h and api.isJet(h)
+            self.jet,self.large=false,false
+            if h then self.jet,self.large=api.isJet(h) end
         end
         if not h or not self.jet or not input.pad_axis then return false end
         -- Two unexplained exits occurred far west. This is advisory only.

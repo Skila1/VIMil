@@ -176,7 +176,7 @@ function A.new(w,call,position,notify)
             self.rollable=type(hash)=="string" and planes["0x"..hash:sub(3):upper()]==true
             self.rollableHandle=h
         end
-        if not self.rollable then return end
+        if not self.rollable or (w.jet and w.jet.large) then return end
         local x,y=axis("LX") or 0,axis("LY") or 0
         if not self.roll and not self.gesture and x*x+y*y>0.23^2 then return end
         if not call("ENTITY::IS_ENTITY_IN_AIR","h->b",h) or call("VEHICLE::GET_DRIVER_OF_VEHICLE","h->h",h)~=w.me then
