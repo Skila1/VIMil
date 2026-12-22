@@ -175,6 +175,11 @@ p.z=3400 p.pitch=19.6 p.h=math.rad(90.2) w.pos=p
 local high=A.new(w,flycam,function() return p end,function() end)
 for i=1,45 do high:chase(1/30,input,false) end
 assert(high.camera and math.abs(viewYaw-p.h)<0.002 and math.abs(viewBank)<0.001)
+local rear={pad_is_down=function(k) return k=="R3" end}
+for _=1,30 do high:chase(1/30,rear,false) end
+assert(math.abs(viewYaw-p.h-math.pi)<0.002)
+high:chase(1/30,input,false)
+assert(math.abs(viewYaw-p.h)<0.002)
 p.pitch=-78 p.h=math.rad(71)
 for i=1,45 do high:chase(1/30,input,false) end
 assert(math.abs(viewYaw-p.h)<0.002 and math.abs(viewPitch-math.rad(p.pitch)+0.11)<0.002)

@@ -144,11 +144,19 @@ function A.new(w,call,position,notify)
         c.look=approach(c.look,if math.abs(rx)>0.16 then -rx*2.6 else 0,dt*4)
         c.tilt=approach(c.tilt,if math.abs(ry)>0.16 then ry*0.8 else 0,dt*3)
         local f=1-math.exp(-dt*8)
+        c.yaw,c.pitch=c.forwardYaw or c.yaw,c.forwardPitch or c.pitch
         local targetYaw=p.h+c.look
         local targetPitch=math.clamp(math.rad(p.pitch)-0.11+c.tilt,-1.49,1.49)
         c.yaw+=math.clamp(delta(c.yaw,targetYaw)*f,-dt*3,dt*3)
         c.pitch+=math.clamp(delta(c.pitch,targetPitch)*f,-dt*2.5,dt*2.5)
         c.bank=approach(c.bank,0,dt*2)
+        -- Keep tracking the forward view while R3 looks back. The camera
+        -- reverses immediately without feeding the turn into flight controls.
+        c.forwardYaw,c.forwardPitch=c.yaw,c.pitch
+        if input.pad_is_down and input.pad_is_down("R3") and not input.pad_is_down("RB") then
+            c.yaw+=math.pi
+            c.pitch=math.clamp(-c.pitch-0.22,-1.49,1.49)
+        end
         local flat=c.back*math.cos(c.pitch)+c.lift*math.sin(c.pitch)
         c.x=flat*math.sin(c.yaw)+c.side*math.cos(c.yaw)
         c.y=-flat*math.cos(c.yaw)+c.side*math.sin(c.yaw)

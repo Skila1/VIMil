@@ -203,7 +203,7 @@ function J.new(w,api,notify)
         else
             -- Attitude and momentum are independent until the launch.
             x,y,z=s.vx,s.vy,s.vz
-            self.status=s.move or (if rb then "VECTOR / LEFT STICK" else "RT THRUST   A BOOST")
+            self.status=s.move or (if rb then "VECTOR / LEFT STICK" else "RT THRUST   FULL RT + A BOOST")
         end
         s.bank*=math.exp(-dt*5)
         call("ENTITY::SET_ENTITY_ROTATION","h,v3,i32,b->",h,s.pitch,s.bank,s.yaw,2,true)
@@ -290,8 +290,11 @@ function J.new(w,api,notify)
             self.restoreAt=nil
         end
         local a,rb=input.pad_is_down("A"),input.pad_is_down("RB")
-        local chord=toggle or input.pad_just_pressed("Y") or input.pad_just_pressed("X") or input.pad_just_pressed("R3")
-        if not a then self.blockA=false self.hold=0 end
+        local chord=toggle or input.pad_just_pressed("Y") or input.pad_just_pressed("X")
+        -- A digital trigger flag also fires at partial throttle.
+        local boostHeld=a and (input.pad_axis("RT") or 0)>=0.98
+        if not a then self.blockA=false end
+        if not boostHeld then self.hold=0 end
         if not rb then self.blockRB=false self.rb=0 self.pending=nil end
         if w.autopilot.roll and self.power and self.power.cool and not busy and not chord then
             self.blockA,self.blockRB=a,rb
@@ -303,7 +306,7 @@ function J.new(w,api,notify)
             clean(h)
             return false
         end
-        local idle=(not a or self.blockA) and (not rb or self.blockRB) and not self.power and not self.stall
+        local idle=(not boostHeld or self.blockA) and (not rb or self.blockRB) and not self.power and not self.stall
         -- Keep the same steering controller through boost and coast rather
         -- than handing a supersonic jet back to normal physics mid-turn.
         local high=w.pos and not w.autopilot.plane and
@@ -373,14 +376,14 @@ function J.new(w,api,notify)
                 self.vectorLog=self.timer+1
                 api.log(string.format("VIMil | vector actual %.1f m/s, entry %.1f, pitch %.1f",speed,self.stall.drift,math.deg(self.stall.pitch)))
             end
-            return maneuver(dt,h,input,rb,a and not self.blockA)
+            return maneuver(dt,h,input,rb,boostHeld and not self.blockA)
         end
-        if a and not self.blockA and not self.power then
+        if boostHeld and not self.blockA and not self.power then
             self.hold+=dt
             if self.hold>=0.2 then w.autopilot:stop() engage(h,speed) end
         end
         local brake=(input.pad_axis("LT") or 0)>0.25 or input.pad_is_down("LT")
-        local boosted=self.power and thrust(dt,h,p,a and not self.blockA,speed,brake)
+        local boosted=self.power and thrust(dt,h,p,boostHeld and not self.blockA,speed,brake)
         if high and (p.z>1250 or self.power) then
             upperFlight(h,p,input,speed,dt)
         end

@@ -49,23 +49,35 @@ local function run(keys,frames,menu)
     controls=keys
     for _=1,frames do jet:tick(1/30,input,menu,false) controls.tap=nil end
 end
-run({A=true},60,true)
-run({A=true},30)
+run({A=true,RT=1},60,true)
+run({A=true,RT=1},30)
 assert(not jet.power)
 run({},1)
 w.autopilot.roll={}
-run({A=true},60)
+run({A=true,RT=1},60)
 w.autopilot.roll=nil
-run({A=true},30)
+run({A=true,RT=1},30)
 assert(not jet.power)
 run({},1)
 vx,vy=75,100
-run({A=true},150)
+run({A=true},45)
+run({A=true,RT=0.97},45)
+assert(not jet.power)
+run({A=true,RT=1},150)
 assert(speed>=650 and lights>50 and jet.flame.y<=-6.8 and math.abs(vx/vy-0.75)<0.0001)
 local top=speed
-run({},300)
+run({A=true,RT=1,R3=true,tap="R3"},30)
+assert(jet.power and not jet.power.cool and not jet.blockA and speed>=top-0.1)
+run({A=true,RT=1},1)
+run({A=true,RT=0.5},1)
+assert(jet.power and jet.power.cool)
+run({A=true},1)
+assert(jet.power.cool)
+run({R3=true,tap="R3"},28)
+assert(jet.power and jet.power.cool)
+run({},270)
 assert(jet.power.cool and not jet.flame and math.abs(speed-(top-140))<0.1)
-run({A=true},60)
+run({A=true,RT=1},60)
 assert(jet.power and not jet.power.cool and speed>=650)
 run({RB=true},15)
 assert(jet.stall and jet.power.cool)
@@ -96,7 +108,10 @@ vx,vy,vertical=0,120,0
 run({RB=true,LX=1},28)
 assert(jet.stall and yaw< -1.4)
 run({A=true},1)
+assert(jet.stall and not jet.power)
+run({A=true,RT=1},1)
 assert(jet.power and vx>60)
+print("PASS: full RT required for boost and vector launch, R3 preserves boost and coast")
 run({},140)
 for i=1,3 do
     armed,weapon=i==1,i==2
@@ -105,7 +120,7 @@ for i=1,3 do
     run({},1)
 end
 altitude=20
-run({A=true},50)
+run({A=true,RT=1},50)
 assert(not jet.power)
 print("PASS: jet boost, cooldown, exhaust, roll priority, all four vector moves, RT/A exits, altitude and weapon gates")
 
@@ -114,16 +129,16 @@ for _,kind in {"engine","fuel","reserve"} do
     engine=true fuel=100 w.asset={h="jet",fuel=25}
     run({},2)
     vx,vy=75,100 speed=125
-    run({A=true},30)
+    run({A=true,RT=1},30)
     assert(jet.power)
     if kind=="fuel" then fuel=0 elseif kind=="engine" then engine=false else w.asset.fuel=0 end
-    run({A=true},1)
+    run({A=true,RT=1},1)
     assert(not jet.power and not jet.flame and jet.restoreAt==130)
     speed=120
     run({},1)
     assert(cap==130)
     run({},1)
-    run({A=true},18)
+    run({A=true,RT=1},18)
     assert(not jet.power)
 end
 print("PASS: thrust follows existing velocity, aft plume, boost cuts out on engine loss or empty native or mod fuel")
@@ -163,7 +178,7 @@ jet:stop()
 altitude=680 w.pos.z=altitude
 vx,vy,vertical=0,120,0
 speed=120
-run({A=true},90)
+run({A=true,RT=1},90)
 assert(jet.upper and jet.power)
 local control=jet.upper
 altitude=1500 w.pos.z=altitude
@@ -175,7 +190,7 @@ assert(jet.upper==control and jet.power.cool)
 print("PASS: live pitch transition and continuous high-speed steering across altitude thresholds")
 
 altitude=55 w.pos.z=55
-run({A=true},110)
+run({A=true,RT=1},110)
 assert(speed>620)
 altitude=29 w.pos.z=29
 run({},1)
