@@ -15,14 +15,18 @@ add("fork",L.model,0,0,4)
 seats.fork[-1]="me"
 local n,shots,attacks,drives,created=0,0,0,0,0
 local kind,hit=3,true
+local wide,matched=false,false
 local collision,frozen=true,false
 local hostile=false
 local function valid(h) return pos[h]~=nil end
 local function call(name,sig,h,...)
     local a,b,c,d,e=...
-    if name=="SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE" then return 1 end
+    if name=="SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE" then
+        matched=math.abs(h-0.75)<0.01 and math.abs(d-7)<0.01 and math.abs(b-4.25)<0.01
+        return 1
+    end
     if name=="SHAPETEST::GET_SHAPE_TEST_RESULT" then
-        if hit then buffer.writei32(a,0,1) buffer.writestring(d,0,stairs) end
+        if hit and (not wide or matched) then buffer.writei32(a,0,1) buffer.writestring(d,0,stairs) end
         return 2
     end
     if name=="ENTITY::GET_ENTITY_TYPE" then return kind end
@@ -65,6 +69,15 @@ hit=false l:tick(0.1,input,true,false) assert(not l.load)
 hit=true kind=2 seats[stairs][-1]=add("driver","ped",0,0,4)
 l:tick(0.1,input,true,false) assert(not l.load)
 kind=3 seats[stairs][-1]=nil
+wide=true
+l:tick(0.1,input,true,false)
+assert(not l.load)
+models[stairs]="0x5FEEDF1C7720A0B6"
+l:tick(0.1,input,true,false)
+assert(l.load and matched)
+l:drop()
+wide=false
+print("PASS: Mile Zero outer rail at 6.5 m, unrelated distant cargo ignored")
 l:tick(0.1,input,true,false)
 assert(l.load and frozen and not collision)
 pos.fork.x=15 pos.fork.h=math.pi/2

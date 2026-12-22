@@ -132,7 +132,7 @@ function W.new(s,t,record,notify,save)
     self.escort=require("vimil_escort").new(self,{call=call,valid=valid,same=same,position=position,
         shooting=shooting,target=fireTarget,protect=protect,
         crew=NPC.Director.new(),occupied=occupied,find=findSpawn,distance=t.distance},notify)
-    self.lift=require("vimil_lift").new(self,{call=call,valid=valid,same=same,position=position,
+    self.lift=require("vimil_lift").new(self,{log=vise.log,call=call,valid=valid,same=same,position=position,
         point=t.point,distance=t.distance},notify)
     self.column=require("vimil_column").new(self,{call=call,valid=valid,same=same,position=position,
         point=t.point,distance=t.distance,find=findSpawn,occupied=occupied,ground=Nav.resolve_ground_z,

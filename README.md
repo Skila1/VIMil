@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.6.0 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.6.1 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -61,7 +61,7 @@ Each specialty has five tiers at 0, 120, 400, 900 and 1,600 specialty XP. The Me
 
 Drive a Lifta anywhere, including off duty. You can also issue one from **Fleet** after basic training. Stop with the forks facing a loose object or empty vehicle, then press **RB + X** or **F5**. Use **D-pad up/down** or the keyboard arrow keys to adjust height. Stop on clear ground and press the same action again to place the load. Exiting releases it too.
 
-The lock moves one load with the forklift regardless of mass. It temporarily disables load collision, so leave room around the whole load. Mobile aircraft stairs need a separate object or vehicle handle. Scenery baked into the airport cannot be picked up.
+The lock moves one load with the forklift regardless of mass. It temporarily disables load collision, so leave room around the whole load. The Mile Zero stair frame has a dedicated pickup reach of 7 m. Other mobile stairs need a separate object or vehicle handle. Scenery baked into the airport cannot be picked up.
 
 ### Soldier convoys
 

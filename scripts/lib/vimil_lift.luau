@@ -1,12 +1,13 @@
 -- Local fork lock for loose loads. Never edit vehicle handling or world mass.
 local L={}
+local stairs="0x5FEEDF1C7720A0B6" -- vise-validate: model-hash
 L.model="0x1E24E10BAA8F013A" -- vise-validate: model-hash
 function L.new(w,api,notify)
     local self={}
     local call=api.call
     local hit,point,normal,entity=buffer.create(16),buffer.create(16),buffer.create(16),buffer.create(16)
-    local function probe(p,side,height)
-        local a,b=api.point(p,side,0.85,height),api.point(p,side,4.3,height)
+    local function probe(p,side,height,reach,endHeight)
+        local a,b=api.point(p,side,0.85,height),api.point(p,side,reach or 4.3,endHeight or height)
         local ray=call("SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE",
             "v3,v3,i32,h,i32->i32",a.x,a.y,a.z,b.x,b.y,b.z,-1,w.riding,4)
         if not ray or ray==0 then return end
@@ -48,11 +49,26 @@ function L.new(w,api,notify)
             end
             if h then break end
         end
-        if not h then notify("Align forks with a loose prop or empty vehicle") return end
+        -- The Mile Zero mobile stairs have a hollow centre and widely spaced
+        -- wheels. Only extend pickup for the model observed on the apron.
+        if not h then
+            for _,scan in {{0.25,0.25},{1.4,1.4},{-0.35,-0.35},{4.8,-0.3}} do
+                for _,side in {0,-0.75,0.75,-1.3,1.3} do
+                    local candidate,k=probe(p,side,scan[1],7,scan[2])
+                    if k==3 and api.same(candidate,stairs) then
+                        h,kind=candidate,k
+                        break
+                    end
+                end
+                if h then break end
+            end
+        end
+        if not h then notify("Face the stairs within 7 m or move closer to cargo") return end
         local at=api.position(h)
         if (w.column and w.column.active) or (w.asset and h==w.asset.h and w.asset.loan) then notify("Mission load protected") return end
+        local stair=kind==3 and api.same(h,stairs)
         if not at or api.distance(at,p)>16 or call("ENTITY::IS_ENTITY_ATTACHED","h->b",h)
-            or (kind==2 and not empty(h)) or (call("ENTITY::GET_ENTITY_SPEED","h->f32",h) or 100)>1 then
+            or (kind==2 and not empty(h)) or (call("ENTITY::GET_ENTITY_SPEED","h->f32",h) or 100)>(if stair then 3 else 1) then
             notify("Load must be empty, detached and stopped") return
         end
         local pitch,bank,yaw=call("ENTITY::GET_ENTITY_ROTATION","h,i32->v3",h,2)
@@ -64,6 +80,9 @@ function L.new(w,api,notify)
             up=at.z-p.z,pitch=pitch,bank=bank,yaw=yaw-p.h}
         call("ENTITY::FREEZE_ENTITY_POSITION","h,b->",h,true)
         call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",h,false,false,false)
+        if api.log then
+            api.log(string.format("VIMil | lift lock %s offset %.1f %.1f %.1f",model,self.load.right,self.load.ahead,self.load.up))
+        end
         notify("Forks locked / D-pad up or down to adjust")
     end
     function self:tick(dt,input,action,busy)
