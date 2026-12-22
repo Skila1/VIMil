@@ -57,7 +57,21 @@ function W.new(s,t,record,notify,save)
     local self={nav=Nav.BlipTracker.new(),cast=NPC.Director.new(),people={},scan=0,radio=0}
     local pedBuf=buffer.create(16)
     local vehicleList=buffer.create(8)
+    local rayHit,rayPoint,rayNormal,rayEntity=buffer.create(16),buffer.create(16),buffer.create(16),buffer.create(16)
     local function findWing(p,v)
+        -- Query the actual fuselage at the fixed spawn point; aircraft can be
+        -- absent from both the road-vehicle filter and the nearby list.
+        local ray=call("SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE",
+            "v3,v3,i32,h,i32->i32",p.x,p.y,p.z+7,p.x,p.y,p.z-11,-1,self.riding or self.me,4)
+        if ray and ray~=0 then
+            buffer.fill(rayHit,0,0)
+            buffer.fill(rayEntity,0,0)
+            local status=call("SHAPETEST::GET_SHAPE_TEST_RESULT","i32,buf,buf,buf,buf,b->i32",ray,rayHit,rayPoint,rayNormal,rayEntity,false)
+            if status==2 and buffer.readi32(rayHit,0)~=0 then
+                local h=buffer.tostring(rayEntity)
+                if h~=self.riding and same(h,v.model) then return h end
+            end
+        end
         local direct=find(p,v)
         if direct or not vise.memory then return direct end
         -- Plane classes can be excluded from the closest-vehicle filter.
@@ -77,7 +91,7 @@ function W.new(s,t,record,notify,save)
         return nil
     end
     self.escort=require("vimil_escort").new(self,{call=call,valid=valid,same=same,position=position,
-        occupied=occupied,find=findWing,distance=t.distance},notify)
+        crew=NPC.Director.new(),occupied=occupied,find=findWing,distance=t.distance},notify)
     function self:sample()
         local h=H.player_ped()
         local p=position(h)
@@ -288,7 +302,7 @@ function W.new(s,t,record,notify,save)
         local seen={}
         for i=0,buffer.len(data)-16,8 do
             local h=buffer.readstring(data,i,16)
-            if h==self.me or seen[h] or self.people[h] or not vise.native.handle_valid(h) then continue end
+            if h==self.me or seen[h] or self.people[h] or self.escort.crewHandles[h] or not vise.native.handle_valid(h) then continue end
             seen[h]=true
             if not valid(h) or call("ENTITY::GET_ENTITY_TYPE","h->u32",h)~=1 then continue end
             local m=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)

@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.3.1 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.3.2 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -58,9 +58,9 @@ Each specialty has five tiers at 0, 120, 400, 900 and 1,600 specialty XP. The Me
 
 ### Automatic jet escort
 
-Take the pilot seat of a P-996 LAZER, Nimbus, Shamal, Bottcher 020 or Bottcher 015A and accelerate to 14 m/s (about 50 km/h). The takeoff roll triggers a pair of script-controlled LAZERs, one behind each wing. This works on or off duty, including in jets acquired outside VIMil. Speed is the trigger, so a fast taxi or a reload in flight can also start an escort.
+Take the pilot seat of a P-996 LAZER, Nimbus, Shamal, Bottcher 020 or Bottcher 015A. Stay airborne at 30 m/s or more for 1.5 seconds to call two Navy pilots. Ground speed alone never triggers the escort. This works on or off duty, including in jets acquired outside VIMil.
 
-The escorts follow your heading and velocity with collision disabled. They depart after landing or leaving the controls. **Service → Jet escort** dismisses them and toggles automatic escort for this session. If delivery times out, stop and accelerate again. Check the runner log for **escort jets tracking 2/2** to verify both were acquired.
+VIMil verifies each pilot's seat before showing the aircraft in formation. Each pilot receives a moving flight target. Scripted velocity and attitude corrections help the jets keep their rear-left and rear-right positions. Escort collision is disabled. The flight departs after landing or leaving the controls. **Service → Jet escort** toggles the escort for this session. Toggle off and back on to retry in the air. The runner log reports **piloted escorts 2/2** and each jet's distance from its assigned position.
 
 ### Refuel an aircraft
 

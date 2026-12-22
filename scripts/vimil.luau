@@ -208,7 +208,7 @@ local function rows()
             end
             add("End duty","SAVE","End active orders, release issued assets and save progress.",standDown)
         end
-        add("Jet escort",if w.escort.enabled then "AUTO" else "OFF","Two LAZERs join on takeoff. Select to toggle the escort for this session.",function()
+        add("Jet escort",if w.escort.enabled then "AUTO" else "OFF","Two Navy pilots join after liftoff. Select to toggle the escort for this session.",function()
             w.escort.enabled=not w.escort.enabled
             if not w.escort.enabled then w.escort:clear() end
             notify(if w.escort.enabled then "Automatic escort enabled" else "Escort dismissed")
@@ -369,7 +369,7 @@ local function tick(dt)
             UI.hud(function() if not UI.busy() then Render.hud(UI,ctx) end end)
             ctx.registered=true
         end
-        notify("VIMil 0.3.1 ready   /   F6 or LB + Y")
+        notify("VIMil 0.3.2 ready   /   F6 or LB + Y")
     end
     if vise.input.just_pressed("F6") or chord("Y") then
         if ctx.open then UI.unfocus(panel) else open() end
