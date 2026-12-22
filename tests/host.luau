@@ -10,10 +10,20 @@ local scenery,lookups=true,0
 local door,locked,angle,rays=false,true,0,0
 local car={}
 local assigned=false
+local guard="guard-handle0001"
+local blocked,hostile=false,true
 local released=false
 local textCount=0
 local gps
 local function native(n,sig,h,...)
+    if n=="PED::GET_PED_NEARBY_PEDS" then buffer.writeu32((...),0,70000) return end
+    if h==guard then
+        if n=="ENTITY::GET_ENTITY_TYPE" then return 1 end
+        if n=="ENTITY::GET_ENTITY_MODEL" then return "0x3FDCA8BFD9F800AE" end
+        if n=="PED::IS_PED_IN_COMBAT" then return hostile end
+        if n=="PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS" then blocked=(...) end
+        if n=="TASK::CLEAR_PED_TASKS_IMMEDIATELY" then hostile=false end
+    end
     if n=="SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE" then rays+=1 return if door then 1 else 0 end
     if n=="SHAPETEST::GET_SHAPE_TEST_RESULT" then
         local hit,point,_,entity=...
@@ -70,7 +80,7 @@ function ui.tick(dt)
         if focus:update(dt) then focus:draw(true) else ui.unfocus(focus) end
     end
 end
-local modules={ui_kit=ui,vise_helpers={entity_exists=function(h) return h=="me" or h=="vehicle-handle01" or h=="buddy" end,
+local modules={ui_kit=ui,vise_helpers={entity_exists=function(h) return h==guard or h=="me" or h=="vehicle-handle01" or h=="buddy" end,
     player_ped=function() return "me" end,entity_coords=function(h)
         local p=if h=="vehicle-handle01" then car else here
         return true,p.x,p.y,p.z
@@ -163,3 +173,17 @@ print("PASS: Mile Zero migration, GPS, general entry, qualification and rank che
 assert(not ctx.duty and not assigned and released and not w.asset)
 assert(textCount>200)
 print("PASS: integrated terminal, basic course, simulator, blocked and successful delivery, personnel recognition and cleanup")
+
+local east=Station.zones[6]
+assert(Station.allowed(east,S,state,false))
+here=east
+driving=true
+door=false
+vise.native.handle_valid=function(h) return h==guard end
+vise.memory={read=function() return buffer.fromstring(guard) end}
+waitFor(2)
+assert(w.riding and not ctx.duty and w.people[guard] and assigned and blocked and not hostile)
+here={x=0,y=0,z=1,h=0}
+waitFor(2)
+assert(not w.people[guard] and not assigned and not blocked)
+print("PASS: east checkpoint off-duty arrival by vehicle, hostile guard stand-down and departure cleanup")

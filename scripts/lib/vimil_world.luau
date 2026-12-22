@@ -161,7 +161,14 @@ function W.new(s,t,record,notify,save)
         end
         self.people[h]={original=original,group=group,role=role,owned=owned}
     end
+    local function standDownGuard(h,a)
+        if a.blocked and valid(h) then
+            call("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h,b->",h,false)
+            a.blocked=nil
+        end
+    end
     local function restore(h,a)
+        standDownGuard(h,a)
         if valid(h) and a.original and a.group~=a.original and call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)==a.group then
             call("PED::SET_PED_RELATIONSHIP_GROUP_HASH","h,u32->",h,a.original)
         end
@@ -211,13 +218,39 @@ function W.new(s,t,record,notify,save)
         end
         notify(a.role.." / "..title..", acknowledged: "..mode)
     end
-    function self:personnel(dt)
+    local nearby=buffer.create(8)
+    local function stationGuards(p)
+        if not vise.memory or not vise.memory.read then return end
+        buffer.fill(nearby,0,0)
+        call("PED::GET_PED_NEARBY_PEDS","h,buf,i32->",self.me,nearby,-1)
+        local addr=buffer.readu32(nearby,0)+buffer.readu32(nearby,4)*4294967296
+        if addr<65536 then return end
+        local data=vise.memory.read(addr,1024) or vise.memory.read(addr,256)
+        if not data then return end
+        local seen={}
+        for i=0,buffer.len(data)-16,8 do
+            local h=buffer.readstring(data,i,16)
+            if h==self.me or seen[h] or self.people[h] or not vise.native.handle_valid(h) then continue end
+            seen[h]=true
+            if not valid(h) or call("ENTITY::GET_ENTITY_TYPE","h->u32",h)~=1 then continue end
+            local m=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+            local role=if type(m)=="string" then models["0x"..m:sub(3):upper()] else nil
+            if not role then continue end
+            local at=position(h)
+            if at and t.distance(p,at)<82 and not call("PED::IS_PED_DEAD_OR_DYING","h,b->b",h,true) then
+                friendly(h,role,false)
+            end
+        end
+    end
+    function self:personnel(dt,station,duty)
         self.scan-=dt
         self.radio-=dt
         if self.scan>0 then return end
-        self.scan=0.65
+        self.scan=if station then 0.4 else 0.65
         local p=self.pos
-        if not self.riding then
+        if station then
+            stationGuards(p)
+        elseif duty and not self.riding then
             for i=1,6 do
                 local dx,dy=math.sin(i*math.pi/3)*4,math.cos(i*math.pi/3)*4
                 buffer.fill(pedBuf,0,0)
@@ -233,22 +266,52 @@ function W.new(s,t,record,notify,save)
         end
         self.near=nil
         local best=8
+        local total,hostile=0,0
         for h,a in self.people do
             local at=position(h)
             local distance=if at then t.distance(p,at) else math.huge
-            if not at or call("PED::IS_PED_DEAD_OR_DYING","h,b->b",h,true) or (distance>65 and not a.owned) then
+            if not at or call("PED::IS_PED_DEAD_OR_DYING","h,b->b",h,true) or ((distance>(if station then 95 else 65) or (not duty and not station)) and not a.owned) then
                 restore(h,a)
                 self.people[h]=nil
                 if h==self.buddy then self.buddy=nil end
             else
+                if station and not a.owned then
+                    total+=1
+                    if a.group and call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)~=a.group then
+                        call("PED::SET_PED_RELATIONSHIP_GROUP_HASH","h,u32->",h,a.group)
+                    end
+                    if call("PED::IS_PED_IN_COMBAT","h,h->b",h,self.me) then
+                        hostile+=1
+                        if not a.blocked then
+                            call("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h,b->",h,true)
+                            a.blocked=true
+                        end
+                        if not a.retry or a.retry<=0 then
+                            call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",h,false,false)
+                            if not a.order and not Vehicles.current_vehicle(h) then
+                                call("TASK::TASK_STAND_STILL","h,i32->",h,4000)
+                            end
+                            a.retry=1.2
+                        end
+                    end
+                    if a.retry then a.retry-=self.scan end
+                elseif a.blocked then
+                    standDownGuard(h,a)
+                end
                 if distance<best then self.near=h best=distance end
-                if a.order then a.seconds=(a.seconds or 0)+0.65 end
+                if a.order then a.seconds=(a.seconds or 0)+self.scan end
                 if a.order=="hold" and a.seconds>=60 then a.order=nil end
                 if a.order=="follow" and distance>6 and not self.riding and a.seconds>2 then
                     a.seconds=0
                     call("TASK::TASK_GO_TO_ENTITY","h,h,i32,f32,f32->",h,self.me,30000,3,2)
                 end
             end
+        end
+        self.reportDelay=(self.reportDelay or 0)-self.scan
+        if (self.guardCount~=total or self.threats~=hostile) and (self.reportDelay<=0 or hostile==0) then
+            self.reportDelay=2
+            if station or self.guardCount then vise.log("VIMil | checkpoint personnel "..total.." targeting player "..hostile) end
+            self.guardCount,self.threats=total,hostile
         end
         if self.near and self.radio<=0 then
             local rank,title=s.rank(record)
@@ -263,7 +326,6 @@ function W.new(s,t,record,notify,save)
         self.nav:tick()
         self.cast:tick(dt)
         self:delivery(dt)
-        self:personnel(dt)
         local a=self.asset
         if a and not same(a.h,a.v.model) then self.asset=nil a=nil notify("Vehicle no longer available.") end
         local h=a and a.h

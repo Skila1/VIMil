@@ -9,9 +9,10 @@ A.zones={
     {key="motor",name="Motor pool",x=-7212.5,y=-7011,z=4.1,r=68,rule="On duty, Private or higher."},
     {key="flight",name="Flight operations",x=-6976.9,y=-6599.2,z=3.9,r=95,rule="On duty. Pilot test, Engineer II or Sergeant+."},
     {key="command",name="Station command",x=-7143,y=-7174.4,z=4.7,r=65,rule="On duty, Lieutenant or higher."},
+    {key="east",name="East checkpoint",x=-6533.4,y=-6552.6,z=3.5,r=120,rule="General entry for all ranks."},
 }
 function A.allowed(z,s,r,duty)
-    if z.key=="hq" or z.key=="north" then return true end
+    if z.key=="hq" or z.key=="north" or z.key=="east" then return true end
     if not duty then return false end
     local rank=s.rank(r)
     if z.key=="motor" then return rank>=2 end
@@ -29,7 +30,7 @@ function A.sector(p,pad)
         local z=A.zones[i]
         if (p.x-z.x)^2+(p.y-z.y)^2<=(z.r+margin)^2 then return z end
     end
-    for _,pair in {{1,2},{1,4},{2,4},{3,5}} do
+    for _,pair in {{1,2},{1,4},{2,4},{3,5},{4,6}} do
         local a,b=A.zones[pair[1]],A.zones[pair[2]]
         local dx,dy=b.x-a.x,b.y-a.y
         local u=math.clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy),0,1)

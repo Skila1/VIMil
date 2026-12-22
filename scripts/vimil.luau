@@ -308,24 +308,32 @@ local function tick(dt)
         ctx.ready=false
         readyTime=0
         if ctx.open then UI.unfocus(panel) end
-        if ctx.duty then standDown() end
+        if ctx.duty then standDown() elseif next(w.people) and vise.native.available() then w:cleanup() end
         return
     end
     if not ctx.ready then
         if callReady() then readyTime+=dt else readyTime=0 end
-        if readyTime<10 then return end
+        if readyTime<10 then
+            if readyTime>0.5 then
+                local area=Station.sector(w.pos,45)
+                if area or next(w.people) then w:personnel(dt,area,false) end
+            end
+            return
+        end
         ctx.ready=true
         if not ctx.registered then
             UI.register("VIMil",open,{desc="Military service and flight academy"})
             UI.hud(function() if not UI.busy() then Render.hud(UI,ctx) end end)
             ctx.registered=true
         end
-        notify("VIMil 0.2.1 ready   /   F6 or LB + Y")
+        notify("VIMil 0.2.3 ready   /   F6 or LB + Y")
     end
     if vise.input.just_pressed("F6") or chord("Y") then
         if ctx.open then UI.unfocus(panel) else open() end
     end
     local action=not UI.busy() and (vise.input.just_pressed("F5") or chord("X"))
+    local station=Station.sector(w.pos,45)
+    if ctx.duty or station or next(w.people) then w:personnel(dt,station,ctx.duty) end
     access:tick(dt,ctx.duty,not UI.busy())
     if ctx.duty then runJob(dt,action) end
     UI.tick(dt)
@@ -345,7 +353,7 @@ end)
 vise.events.on("vise.mods.restore_all",function()
     access:clear()
     if ctx.open then UI.unfocus(panel) end
-    if ctx.duty then standDown() end
+    if ctx.duty then standDown() elseif next(w.people) and vise.native.available() then w:cleanup() end
 end)
 vise.on_unload(function(reason)
     if reason~="shutdown" and vise.native.available() then access:clear() w:cleanup() end
