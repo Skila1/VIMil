@@ -27,18 +27,18 @@ S.fleet={
     {id="jet",name="P-996 LAZER",model="0x6C0088BE0B1440A1",cost=950,air=true,path="Pilot",tier=5}, -- vise-validate: model-hash
 }
 S.jobs={
-    basic={title="Basic training",info="On foot. Visit three checkpoints around HQ and return. Opens all career tracks.",xp=100,cert=true},
+    basic={title="Basic training",info="On foot. Run the marked oval around the generator trailer.",xp=100,cert=true},
     sentry={path="Soldier",title="Perimeter watch",info="On foot. Check each sector and stand watch before returning.",xp=125,time=180},
     convoy={path="Soldier",title="Supply run",info="Drive an issued ground vehicle to two delivery points and back.",xp=180,time=300},
     relief={path="Soldier",title="Relief detail",info="Take a service member on a perimeter inspection. Return together.",xp=230,tier=3,time=240},
     inspect={path="Engineer",title="Motor pool service",info="Inspect both ends of the issued ground vehicle, repair it and file the report.",xp=130},
     fuel={path="Engineer",title="Flight line refueling",info="Issue an aircraft, park and exit. Connect, meter the fuel and disconnect.",xp=160},
     recovery={path="Engineer",title="Recovery run",info="Drive the Bison to the relay, service it on foot and return the truck.",xp=220,tier=3,time=360},
-    circuit={path="Pilot",title="Flight check",info="Pilot the trainer. Climb, pass two gates and land at HQ.",xp=250,cert=true,time=420},
-    training={path="Pilot",title="Practice flight",info="Repeat the trainer circuit and land at HQ.",xp=140,tier=3,time=420},
+    circuit={path="Pilot",title="Basic flight",info="Fly the six rings. Continue in the air or return and land.",xp=400,cert=true},
+    training={path="Pilot",title="Practice flight",info="Fly another timed circuit and land.",xp=140,tier=3},
     airlift={path="Pilot",title="Air cargo",info="Fly the Airmule through the delivery corridor. Return and land.",xp=260,tier=3,time=480},
     rescue={path="Pilot",title="Rescue hover",info="Fly the Cargobob to the beacon. Hover for five seconds, then return.",xp=300,tier=3,time=420},
-    intercept={path="Pilot",title="Jet navigation",info="Fly the LAZER through three high-speed checkpoints. Land at HQ.",xp=450,tier=5,time=420},
+    intercept={path="Pilot",title="Jet training",info="Clear six gates, then choose advanced jet maneuvers.",xp=180,tier=3},
 }
 S.jobOrder={"sentry","convoy","relief","inspect","fuel","recovery","circuit","training","airlift","rescue","intercept"}
 function S.load(raw)
@@ -53,6 +53,7 @@ function S.load(raw)
         if type(r[k])~="table" then r[k]={} end
     end
     for _,path in S.order do r.skills[path]=num(r.skills[path],0) end
+    if r.cert.circuit then r.skills.Pilot=math.max(400,r.skills.Pilot) end
     if not S.paths[r.path] then r.path="Soldier" end
     -- Fixed station reporting point, including records from the portable HQ version.
     r.base={x=-7177.9,y=-6867.5,z=4.1,h=math.atan2(179.5,483.4)}
@@ -113,7 +114,7 @@ function S.fleetLock(r,v)
 end
 function S.jobLock(r,id,vehicle)
     local j=S.jobs[id]
-    if id=="basic" then return if r.cert.basic then "Basic training complete." else nil end
+    if id=="basic" then return nil end
     if not r.cert.basic then return "Finish basic training." end
     if r.path~=j.path then return "Select the "..j.path.." career." end
     if S.tier(r,j.path)<(j.tier or 1) then return "Requires tier "..j.tier end
@@ -127,7 +128,7 @@ function S.jobLock(r,id,vehicle)
     else
         local required=({recovery="utility",circuit="trainer",training="trainer",airlift="cargo",rescue="helo",intercept="jet"})[id]
         if required~=vehicle.id then return "Required vehicle: "..required end
-        if j.path=="Pilot" and not r.cert.sim then return "Pass the simulator test." end
+        if j.path=="Pilot" and id~="circuit" and not r.cert.circuit then return "Complete basic flight." end
     end
     return nil
 end

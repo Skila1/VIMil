@@ -70,41 +70,33 @@ function R.terminal(ui,c,rows)
     label(if ui.input.device()=="pad" then "LB/RB  Tabs      A  Select      B  Back"
         else "LEFT/RIGHT  Tabs      ENTER  Select      BACKSPACE  Back",32,709,15,dim,1190)
 end
-function R.flight(ui,f)
+-- Project the active gate from world space. Dashes keep this below the
+-- sprite budget even on ultrawide displays. The map blip works off-screen.
+local function gate(ui,c,j)
+    local project=ui.hooks and ui.hooks.world_to_screen
+    if not project then return end
     local d=ui.draw
-    local x,y=d.width()/2,d.height()/2
-    d.round_rect(x-550,y-395,1100,790,10,bg)
-    text(d,if f.exam then "FLIGHT CHECK   /   CROSSWIND" else "FLIGHT LAB   /   PRACTICE",x-506,y-348,19,gold)
-    text(d,"GATE "..f.stage.." / "..#f.gates.."      "..math.ceil(f.remaining or 0).." SEC",x+232,y-348,17,ink)
-    d.rect(x-500,y-280,1000,530,{21,55,72,1})
-    local heading=math.rad(f.roll)
-    local sy=y+f.climb*3
-    for i=-4,4 do
-        local mid=sy+i*32
-        local size=if i==0 then 295 else 58
-        d.line(x-size,mid-heading*size,x+size,mid+heading*size,if i==0 then 3 else 1,if i==0 then ink else dim)
+    local width,height=d.width(),d.height()
+    local function ring(g,count,col)
+        if not g or (g.mode~="air" and j.id~="basic") then return end
+        local q,p=g.point,c.world.pos
+        local dx,dy=q.x-p.x,q.y-p.y
+        local span=math.max(0.01,math.sqrt(dx*dx+dy*dy))
+        local foot=g.mode=="foot"
+        local r=if foot then 1.7 else g.radius
+        local z=if foot then q.z+1.7 else q.z
+        for i=1,count do
+            local angle=i*2*math.pi/count
+            local offset=r*math.cos(angle)
+            local x,y=project(q.x+dy/span*offset,q.y-dx/span*offset,z+r*math.sin(angle))
+            if x and y and x>=0 and x<=1 and y>=0 and y<=1 then
+                local size=if count>20 then 7 else 4
+                d.rect(x*width-size/2,y*height-size/2,size,size,col)
+            end
+        end
     end
-    local g=f.gates[f.stage]
-    local gx=x+math.clamp((g[1]-f.x)*3,-317,317)
-    local gy=y-math.clamp((g[2]-f.z)*3,-190,172)
-    local radius=(f.limit or 10)*3
-    local color=if f.aligned then green else gold
-    for _,sign in {-1,1} do
-        d.rect(gx-radius,gy+sign*radius,2*radius,4,color)
-        d.rect(gx+sign*radius,gy-radius,4,2*radius,color)
-    end
-    d.rect(x-28,y-2,56,4,ink)
-    d.rect(x-2,y-14,4,28,ink)
-    text(d,"SPEED",x-480,y-94,14,dim)
-    text(d,math.floor(f.speed+0.5),x-480,y-59,35,ink)
-    text(d,(f.speedLo or 43).."-"..(f.speedHi or 72),x-480,y,16,gold)
-    text(d,"ALT",x+392,y-94,14,dim)
-    text(d,math.floor(f.z+0.5),x+392,y-59,35,ink)
-    text(d,"TGT "..g[2],x+392,y,16,gold)
-    text(d,"BANK "..math.floor(f.roll).."     "..(f.feedback or "Center the gate on the crosshair"),x-472,y+213,15,ink,740)
-    text(d,"SCORE  "..f.score.."/"..#f.gates,x+344,y+213,15,green,152)
-    text(d,if f.stage==#f.gates then "FINAL   /   Level wings and slow to 32-48" else "Keep the gate green when the timer reaches zero",x-500,y+278,18,green)
-    text(d,"ARROWS / STICK   Steer       Q / E or LB / RB   Speed       BACK   Exit",x-500,y+337,16,dim,998)
+    ring(j.route[j.stage+1],16,green)
+    ring(j.route[j.stage],48,gold)
 end
 function R.hud(ui,c)
     if not c.duty and not c.notice then return end
@@ -112,22 +104,31 @@ function R.hud(ui,c)
     local x,y=d.width()-490,60
     local j=c.job
     local a=c.world.asset
+    if j then gate(ui,c,j) end
     d.round_rect(x,y,442,if j then 186 else 82,6,bg)
     d.rect(x,y,4,if j then 186 else 82,gold)
     text(d,"VIMIL   /   "..(if j then c.service.jobs[j.id].title else c.record.path),x+18,y+15,15,green,320)
     if a and a.v.air then text(d,math.floor(a.fuel).."% fuel",x+340,y+15,13,gold,95) end
     if j then
         local obj=j.route[j.stage]
-        text(d,j.stage.."/"..#j.route.."    "..obj.label,x+18,y+48,18,ink,398)
+        local label=j.stage.."/"..#j.route.."    "..obj.label
+        if j.choice then label="Basic passed  /  Continue or land"
+        elseif j.advancedPassed then label="Advanced passed  /  Return"
+        elseif j.advanced then label="ADV  "..label end
+        text(d,label,x+18,y+48,18,ink,398)
         local p=c.world.pos
         local target=c.target or obj.point
         local bearing=math.floor(math.deg(math.atan2(target.x-p.x,target.y-p.y))+360)%360
         text(d,string.format("%.0f m   /   %03d deg   /   Z %+.0f",j.distance or 0,bearing,target.z-p.z),x+18,y+82,15,dim)
-        if j.limit then text(d,math.ceil(j.limit-j.elapsed).."s",x+362,y+82,15,gold) end
+        if c.training.flight(j.id) and j.launched then
+            text(d,string.format("%.1fs",j.elapsed),x+352,y+82,15,gold,80)
+        elseif j.limit then text(d,math.ceil(j.limit-j.elapsed).."s",x+362,y+82,15,gold) end
         local meter=obj.mode=="meter"
         local prompt=if meter then string.format("%.0f%%   F5 or LB + X at 90-100%%",j.meter or 0) else j.prompt or "Proceed to marker"
         text(d,prompt,x+18,y+122,15,gold,408)
-        bar(d,x+18,y+161,401,if meter then (j.meter or 0)/100 else j.held/math.max(0.01,obj.hold),green)
+        local ratio=if meter then (j.meter or 0)/100 elseif j.choice or j.advancedPassed then 1
+            elseif obj.hold==0 then (j.stage-1)/#j.route else j.held/obj.hold
+        bar(d,x+18,y+161,401,ratio,green)
     else
         text(d,c.notice or c.service.progress(c.record),x+18,y+48,15,ink,405)
     end

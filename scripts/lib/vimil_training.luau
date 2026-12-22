@@ -7,46 +7,6 @@ T.questions={
     {"A member reports a training injury. What takes priority?",{"Finish the course","Stop the exercise and arrange care","Change the score"},2},
     {"Two units claim the same assignment. What do you do?",{"Assign one lead and confirm the handover","Pay both immediately","Ignore the conflict"},1},
 }
-function T.sim(exam)
-    return {exam=exam,x=0,z=90,roll=0,climb=0,speed=56,t=0,stage=1,score=0,
-        gates=if exam then {{30,112},{-20,100},{18,75},{0,45},{0,12}} else {{15,100},{-12,85},{0,54},{0,18}}}
-end
-function T.fly(f,dt,stick,pitch,throttle)
-    if f.done then return end
-    dt=math.min(dt,0.1)
-    f.t+=dt
-    f.speed=math.clamp(f.speed+throttle*dt*14,26,90)
-    f.roll+=(stick*32-f.roll)*math.min(1,dt*4)
-    f.climb+=(pitch*12-f.climb)*math.min(1,dt*3)
-    f.x+=dt*(f.roll*0.62+(if f.exam then math.sin(f.t*0.6)*2.2 else 0))
-    f.z+=dt*f.climb
-    if f.z<0 or f.z>190 or math.abs(f.x)>145 then
-        f.done=true
-        f.reason="Outside the training envelope"
-        return
-    end
-    local gate=f.gates[f.stage]
-    local span=if f.exam then 6 else 8
-    f.remaining=f.stage*span-f.t
-    local last=f.stage==#f.gates
-    f.limit=if f.exam then 10 else 17
-    f.speedLo=if last then 32 else 43
-    f.speedHi=if last then 48 else 72
-    f.aligned=math.abs(f.x-gate[1])<=f.limit and math.abs(f.z-gate[2])<=f.limit
-        and f.speed>=f.speedLo and f.speed<=f.speedHi and (not last or math.abs(f.roll)<10)
-    if f.remaining<=0 then
-        if f.aligned then f.score+=1 end
-        f.feedback=if f.aligned then "Gate cleared" else "Gate missed"
-        if last then
-            f.done=true
-            f.passed=f.aligned and f.score>=#f.gates-1
-            f.reason=if f.passed then "Approach complete" else "Missed approach. Clear the final gate and all but one gate."
-        else
-            f.stage+=1
-        end
-    end
-end
-
 function T.point(base,right,ahead,up)
     local c,s=math.cos(base.h),math.sin(base.h)
     return {x=base.x+c*right-s*ahead,y=base.y+s*right+c*ahead,z=base.z+(up or 0)}
@@ -54,13 +14,132 @@ end
 function T.distance(a,b)
     return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2)
 end
-function T.route(id,base)
+-- Launch axis follows the aircraft at takeoff. Offsets are relative to
+-- departure, while touchdown always checks Mile Zero independently.
+local function course(origin,jet,advanced)
+    local gates={}
+    local scale=if jet then 1.65 else 1
+    local function gate(label,x,y,height,move)
+        local p=T.point(origin,x*scale,y*scale,0)
+        p.z=height
+        table.insert(gates,{label=label,mode="air",point=p,hold=0,
+            radius=if advanced then (if jet then 135 else 92) else (if jet then 185 else 130),move=move})
+    end
+    if advanced then
+        gate("Climb out",0,950,310,if jet then "climb" else nil)
+        gate("Left slalom",-380,1780,355)
+        gate("Right slalom",220,2800,340)
+        gate("Descending turn",1150,3030,190,if jet then "dive" else nil)
+        gate("Low pass",1880,2250,130,if jet then "fast" else nil)
+        gate("Pull up",1780,1090,390,if jet then "climb" else nil)
+        gate("Return turn",970,220,350)
+        gate("Level exit",0,0,260,"level")
+    else
+        gate("Departure",0,850,155)
+        gate("Climbing turn",420,1660,235)
+        gate("Crosswind",1360,1890,260)
+        gate("Downwind",1930,980,220)
+        gate("Base turn",1460,30,190)
+        gate("Home straight",520,-220,155)
+    end
+    return gates
+end
+function T.flight(id)
+    return id=="circuit" or id=="training" or id=="intercept"
+end
+local function landing(j)
+    j.route={{label="Return to Mile Zero",mode="land",point=j.base,radius=150,hold=2}}
+    j.stage=1
+    j.held=0
+end
+local function fly(j,s,dt)
+    local function prompt(msg)
+        j.prompt=msg
+        j.distance=T.distance(s.pos,j.route[j.stage].point)
+    end
+    if not s.driver then
+        j.stopped=0
+        prompt("Pilot the assigned aircraft")
+        return
+    end
+    if not j.launched then
+        if not s.airborne then prompt("Take off to start the clock") return end
+        j.launched=true
+        j.route=course(s.assetPos or s.pos,j.jet,false)
+        j.stage=1
+        j.elapsed=0
+        prompt("Fly through the gold rings")
+        return "advance"
+    end
+    if not s.airborne then
+        local home=s.atStation
+        if home==nil then home=T.distance(s.pos,j.base)<=150 end
+        j.stopped=if home and s.speed<3 then (j.stopped or 0)+dt else 0
+        prompt(if home then "Stop for 2 seconds to finish" else "Return to Mile Zero to finish")
+        if j.stopped>=2 then
+            j.done=true
+            if not j.basicPassed then return "failed","Landed early. Flight cancelled." end
+            return "complete"
+        end
+        return
+    end
+    j.stopped=0
+    if j.choice then
+        if not s.action then prompt("F5 / LB + X   Advanced   |   Land to finish") return end
+        j.choice=false
+        j.advanced=true
+        j.route=course(s.assetPos or s.pos,j.jet,true)
+        j.stage=1
+        j.held=0
+        prompt("Advanced course started")
+        return "advance"
+    end
+    if j.advancedPassed then prompt("Land and stop at Mile Zero") return end
+    local g=j.route[j.stage]
+    local pitch=s.pitch or 0
+    local msg="Fly through the ring"
+    if g.move=="climb" then msg="Pull up through ring  /  nose up 12+ deg"
+    elseif g.move=="dive" then msg="Dive through ring  /  nose down 8+ deg"
+    elseif g.move=="fast" then msg="Fast pass  /  85+ m/s"
+    elseif g.move=="level" then msg="Level out  /  pitch within 8 deg" end
+    prompt(msg)
+    if j.distance>g.radius or s.pos.z<60 then return end
+    if s.speed<(if j.jet then 50 else 18) then prompt("Increase airspeed") return end
+    if (g.move=="climb" and pitch<12) or (g.move=="dive" and pitch> -8)
+        or (g.move=="fast" and s.speed<85) or (g.move=="level" and math.abs(pitch)>8) then return end
+    if j.stage<#j.route then
+        j.stage+=1
+    else
+        landing(j)
+        if j.advanced then
+            j.advancedPassed=true
+            j.advancedTime=j.elapsed-j.basicTime
+        else
+            j.basicPassed=true
+            j.basicTime=j.elapsed
+            j.choice=true
+        end
+    end
+    return "advance"
+end
+function T.route(id,base,span)
     local route={}
     local function add(label,mode,x,y,z,radius,seconds)
         table.insert(route,{label=label,mode=mode,point=T.point(base,x,y,z),radius=radius,hold=seconds})
     end
-    if id=="basic" or id=="sentry" or id=="relief" then
-        local size=if id=="basic" then 22 elseif id=="sentry" then 55 else 80
+    if id=="basic" then
+        -- Existing generator trailer on the Mile Zero apron. Start at the HQ side.
+        for i=0,16 do
+            local angle=math.pi+i*math.pi/8
+            local r=span or 10
+            local p={x=-7060+math.cos(angle)*r,y=-6905+math.sin(angle)*r*1.55,z=3.8}
+            table.insert(route,{label=if i==0 then "Generator oval start" elseif i==16 then "Finish line" else "Generator oval",
+                mode="foot",point=p,radius=math.min(2.7,r*0.24),hold=0})
+        end
+    elseif T.flight(id) then
+        add("Take off at Mile Zero","launch",0,0,0,0,0)
+    elseif id=="sentry" or id=="relief" then
+        local size=if id=="sentry" then 55 else 80
         local mode=if id=="relief" then "team" else "foot"
         add("Report to post A",mode,0,size,0,7,2)
         add("Inspect post B",mode,size,0,0,7,3)
@@ -83,14 +162,14 @@ function T.route(id,base)
         add("Meter fuel to 90-100%","meter",0,0,0,15,0)
         add("Disconnect and sign off","pump",0,0,0,15,3)
     else
-        local far=if id=="intercept" then 1500 elseif id=="rescue" then 450 else 780
-        local alt=if id=="intercept" then 300 else 135
-        add("Climb through departure gate","air",0,far,alt,if id=="intercept" then 270 else 185,0)
+        local far=if id=="rescue" then 450 else 780
+        local alt=135
+        add("Climb through departure gate","air",0,far,alt,185,0)
         if id=="rescue" then
             add("Hover above the rescue beacon","hover",280,350,55,65,5)
         else
             add("Cross gate two","air",far,far,alt,260,0)
-            if id~="circuit" and id~="training" then add("Cross delivery gate","air",far,0,alt,260,0) end
+            add("Cross delivery gate","air",far,0,alt,260,0)
         end
         add("Land and stop near HQ","land",0,0,0,130,3)
     end
@@ -98,12 +177,13 @@ function T.route(id,base)
 end
 
 function T.start(id,base,limit)
-    return {id=id,route=T.route(id,base),stage=1,elapsed=0,held=0,limit=limit,base=base}
+    return {id=id,jet=id=="intercept",route=T.route(id,base),stage=1,elapsed=0,held=0,limit=limit,base=base}
 end
 -- Inputs are a world snapshot. Only the final transition can grant a reward.
 function T.step(job,s,dt)
     if job.done then return end
     job.elapsed+=dt
+    if T.flight(job.id) then return fly(job,s,dt) end
     if job.limit and job.elapsed>job.limit then job.done=true return "failed","Time expired" end
     local obj=job.route[job.stage]
     local mode=obj.mode
@@ -112,12 +192,13 @@ function T.step(job,s,dt)
     local good=dist<=obj.radius
     local reason="Move to the marker"
     if mode=="foot" or mode=="team" then
+        if job.id=="basic" and not s.riding then reason="Run through the gold markers" end
         if s.riding then good=false reason="Continue on foot"
         elseif mode=="team" and not s.team then good=false reason="Keep your assigned teammate within 15 m" end
     elseif mode=="drive" or mode=="air" or mode=="land" or mode=="hover" then
         if not s.driver then good=false reason="Take the controls of the issued vehicle"
         elseif mode=="air" then
-            if not s.airborne or s.pos.z<job.base.z+55 or s.speed<(if job.id=="intercept" then 65 else 18) then
+            if not s.airborne or s.pos.z<job.base.z+55 or s.speed<18 then
                 good=false reason="Gain altitude and airspeed"
             end
         elseif mode=="hover" then

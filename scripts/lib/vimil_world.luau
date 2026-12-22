@@ -30,8 +30,8 @@ local function position(h)
     if not valid(h) then return nil end
     local ok,x,y,z=H.entity_coords(h)
     if not ok then return nil end
-    local fx,fy=call("ENTITY::GET_ENTITY_FORWARD_VECTOR","h->v3",h)
-    return {x=x,y=y,z=z,h=if fx and fy then math.atan2(-fx,fy) else 0}
+    local fx,fy,fz=call("ENTITY::GET_ENTITY_FORWARD_VECTOR","h->v3",h)
+    return {x=x,y=y,z=z,pitch=math.deg(math.asin(math.clamp(fz or 0,-1,1))),h=if fx and fy then math.atan2(-fx,fy) else 0}
 end
 local function occupied(me,p,r)
     return call("MISC::IS_POSITION_OCCUPIED","v3,f32,b,b,b,b,b,h,b->b",p.x,p.y,p.z,r,false,true,true,false,false,me,false)~=false
@@ -78,19 +78,28 @@ function W.new(s,t,record,notify,save)
     end
     function self:release()
         local a=self.asset
-        if a and #a.h==16 and same(a.h,a.v.model) then
+        if a and not a.external and #a.h==16 and same(a.h,a.v.model) then
             local b=buffer.create(16)
             buffer.writestring(b,0,a.h,16)
             call("ENTITY::SET_VEHICLE_AS_NO_LONGER_NEEDED","buf->",b)
         end
         self.asset=nil
+        self.startLesson=nil
         releaseModel(self.pending)
         self.pending=nil
     end
-    function self:issue(v)
+    function self:useParked(v,id)
+        local h=self.riding
+        if not same(h,v.model) or call("VEHICLE::GET_DRIVER_OF_VEHICLE","h->h",h)~=self.me
+            or call("ENTITY::IS_ENTITY_IN_AIR","h->b",h) then return false end
+        self.asset={v=v,h=h,fuel=100,loan=id,external=true}
+        return true
+    end
+    function self:issue(v,lesson)
         if self.pending then notify("A delivery is already pending.") return end
-        if not self:atBase() or self.riding then notify("Stand near HQ, facing a clear area.") return end
-        local reason=s.fleetLock(record,v)
+        if self.riding or (not lesson and not self:atBase()) or call("ENTITY::IS_ENTITY_IN_WATER","h->b",self.me)
+            or call("ENTITY::IS_ENTITY_IN_AIR","h->b",self.me) then notify("Stand on dry pavement facing a clear area.") return end
+        local reason=if lesson then s.jobLock(record,lesson,v) else s.fleetLock(record,v)
         if reason then notify(reason) return end
         local p=t.point(self.pos,0,if v.air then 24 else 10)
         p.h=self.pos.h
@@ -106,7 +115,7 @@ function W.new(s,t,record,notify,save)
             notify("Delivery area blocked. Face open pavement.") return
         end
         call("STREAMING::REQUEST_MODEL","u64->",v.model)
-        self.pending={v=v,p=p,age=0}
+        self.pending={v=v,p=p,age=0,lesson=lesson}
         notify("Request sent for "..v.name)
     end
     function self:delivery(dt)
@@ -136,7 +145,11 @@ function W.new(s,t,record,notify,save)
         call("ENTITY::SET_ENTITY_ALPHA","h,i32,b->",h,255,false)
         call("VEHICLE::SET_VEHICLE_DOORS_LOCKED","h,i32->",h,1)
         call("VEHICLE::SET_VEHICLE_ENGINE_ON","h,b,b,b->",h,false,true,false)
-        self.asset={h=h,v=v,fuel=if v.air then 35 else 100}
+        self.asset={h=h,v=v,fuel=if v.air and not q.lesson then 35 else 100,loan=q.lesson}
+        if q.lesson then
+            self.startLesson=q.lesson
+            return
+        end
         if not record.owned[v.id] then
             record.credits-=v.cost
             record.owned[v.id]=true
@@ -310,6 +323,19 @@ function W.new(s,t,record,notify,save)
                     if a.group and call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)~=a.group then
                         call("PED::SET_PED_RELATIONSHIP_GROUP_HASH","h,u32->",h,a.group)
                     end
+                    -- Only military personnel. Leave civilian, police and mission HUDs alone.
+                    local suspicion=call("PLAYER::_GET_SUSPICION_LEVEL_OF_PED","h->f32",h)
+                    if not a.calm or (suspicion and suspicion>0) then
+                        call("PED::_SET_ENEMY_AWARENESS_LEVEL","h,i32->",h,0)
+                        call("PED::_SET_ENEMY_ALERT_LEVEL","h,i32->",h,0)
+                        call("PED::SET_PED_ALERTNESS","h,i32->",h,0)
+                        if suspicion and suspicion>0 and not a.blocked then
+                            call("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h,b->",h,true)
+                            a.blocked=true
+                            vise.log(string.format("VIMil | military suspicion %.2f, suppressing",suspicion))
+                        end
+                        a.calm=true
+                    end
                     if call("PED::IS_PED_IN_COMBAT","h,h->b",h,self.me) then
                         hostile+=1
                         if not a.blocked then
@@ -350,6 +376,47 @@ function W.new(s,t,record,notify,save)
             end
         end
     end
+    -- Survey a single segment per tick after the generator apron streams in.
+    local hit,point,normal,entity=buffer.create(16),buffer.create(16),buffer.create(16),buffer.create(16)
+    local function ray(a,b,z,endZ)
+        local id=call("SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE",
+            "v3,v3,i32,h,i32->i32",a.x,a.y,z,b.x,b.y,endZ,-1,self.me,4)
+        if not id or id==0 then return nil end
+        buffer.fill(hit,0,0)
+        if call("SHAPETEST::GET_SHAPE_TEST_RESULT","i32,buf,buf,buf,buf,b->i32",id,hit,point,normal,entity,false)~=2 then return nil end
+        if buffer.readi32(hit,0)==0 then return false end
+        return buffer.readf32(point,8)
+    end
+    local radii={10,8,12,7,14,16,18,20}
+    function self:survey(j)
+        local start=j.route[1].point
+        j.distance=t.distance(self.pos,start)
+        if j.distance>48 then
+            j.prompt="Approach the generator apron"
+            return
+        end
+        j.prompt="Checking the track for obstructions"
+        local i=j.segment or 1
+        local a,b=j.route[i].point,j.route[i+1].point
+        local z=ray(a,a,7,1)
+        if not z or math.abs(z-3.6)>0.9 or ray(a,b,z+0.45,z+0.45)~=false or ray(a,b,z+1.35,z+1.35)~=false then
+            j.candidate=(j.candidate or 1)+1
+            if not radii[j.candidate] then
+                vise.log("VIMil | generator oval obstructed at "..i)
+                return "blocked"
+            end
+            j.route=t.route("basic",j.base,radii[j.candidate])
+            j.segment=1
+            return
+        end
+        a.z=z+0.1
+        j.segment=i+1
+        if j.segment==#j.route then
+            j.route[j.segment].point.z=start.z
+            j.checked=true
+            vise.log("VIMil | generator oval clear, radius "..radii[j.candidate or 1])
+        end
+    end
     function self:field(dt,action)
         self.nav:tick()
         self.cast:tick(dt)
@@ -368,7 +435,7 @@ function W.new(s,t,record,notify,save)
         return {pos=self.pos,riding=self.riding,driver=driver,speed=speed,engine=engine,
             moving=speed>0.8,airborne=h and call("ENTITY::IS_ENTITY_IN_AIR","h->b",h)==true,
             team=teammate and t.distance(self.pos,teammate)<15,
-            assetPos=point,action=action,fuel=a and a.fuel}
+            assetPos=point,pitch=point and point.pitch,action=action,fuel=a and a.fuel}
     end
     function self:serviceable()
         local a=self.asset

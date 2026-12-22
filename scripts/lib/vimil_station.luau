@@ -17,7 +17,7 @@ function A.allowed(z,s,r,duty)
     local rank=s.rank(r)
     if z.key=="motor" then return rank>=2 end
     if z.key=="flight" then
-        return rank>=4 or (r.path=="Pilot" and r.cert.sim==true) or (r.path=="Engineer" and s.tier(r,"Engineer")>=2)
+        return rank>=4 or (r.path=="Pilot" and r.cert.circuit==true) or (r.path=="Engineer" and s.tier(r,"Engineer")>=2)
     end
     return z.key=="command" and rank>=6
 end

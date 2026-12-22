@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.2.4 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.3.0 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -16,7 +16,7 @@ Use `-WhatIf` to preview changes. Run the installer again to update. It backs up
 
 1. Wait for the ready message about ten seconds after gameplay begins. Open **Service** with F6 or LB + Y and select **Mile Zero Air Station** for GPS.
 2. Travel to the marker and select **Report for duty** within 150 m on dry ground. Selecting it farther away also routes you to the station. Old saves automatically switch HQ and retain service progress.
-3. Start **Basic training** in **Academy**. Visit the three checkpoints on foot and return to HQ. This earns Private and unlocks the fleet.
+3. Start **Basic training** in **Academy**. Follow the GPS blip to the generator trailer on the apron. Run through the gold markers in order around the oval. Green dots preview the next marker. This earns Private and unlocks the fleet.
 4. Pick a specialty under **Career**. Try **Perimeter watch** in **Orders** for a first assignment without a vehicle. The terminal shows what's missing for locked orders and your next promotion.
 5. Return to HQ between orders. End duty to release your issued vehicle and teammate. Your record persists across shifts, while active assignments and issued equipment are temporary.
 
@@ -27,8 +27,7 @@ Use `-WhatIf` to preview changes. Run the installer again to update. It backs up
 | Change tab | Left / Right | LB / RB |
 | Select row | Up / Down | Left stick up / down |
 | Confirm / back | Enter / Backspace | A / B |
-| Simulator steering and climb | Arrow keys | Left stick |
-| Decrease / increase throttle | Q / E | LB / RB |
+| Continue to advanced flight after the sixth gate | F5 | LB + X |
 
 ## Mile Zero Air Station
 
@@ -38,12 +37,12 @@ HQ is fixed at the station point (-7177.9, -6867.5, 4.1) from the VISE world POI
 | --- | --- |
 | General gates, east checkpoint, HQ and north station | Everyone, including off duty |
 | Motor pool | On duty from Private |
-| Flight operations | On duty with a Pilot simulator pass while serving as Pilot, tier 2 Engineer while serving as Engineer, or any Sergeant or higher |
+| Flight operations | On duty with basic flight clearance while serving as Pilot, tier 2 Engineer while serving as Engineer, or any Sergeant or higher |
 | Station command | On duty from Lieutenant |
 
 Approach facing the door or gate with the terminal closed. VIMil checks the object ahead within 5 m on foot or 20 m in a vehicle. It requests an unlock and opening for approved access, or closure and locking for restricted access. It attempts to restore the previous state when you move 28 m away, end duty or unload the mod.
 
-Five station points come from the game catalog. The east checkpoint was measured in-game at (-6533.4, -6552.6, 3.5). Guard recognition works beyond the base. The sector names, boundaries and clearance levels are gameplay choices. Physical doors have not been surveyed in-game. Detection requires a streamed object registered as a door. Scenery, scripted barriers and entrances outside the estimated perimeter may not respond. The mod logs the first encounter with each detected door in `vise.log` under `VIMil | Mile Zero`. Entries in `A.doors` in `vimil_station.luau` can assign a surveyed ID to a specific sector.
+Five station points come from the game catalog. The east checkpoint was measured in-game at (-6533.4, -6552.6, 3.5). Guard recognition works beyond the base. The sector names, boundaries and clearance levels are gameplay choices. Only a subset of entrances have been observed in-game. Detection requires a streamed object registered as a door. Scenery, scripted barriers and entrances outside the estimated perimeter may not respond. The mod logs the first encounter with each detected door in `vise.log` under `VIMil | Mile Zero`. Entries in `A.doors` in `vimil_station.luau` can assign a surveyed ID to a specific sector.
 
 ## Careers and fleet
 
@@ -53,9 +52,9 @@ Each specialty has five tiers at 0, 120, 400, 900 and 1,600 specialty XP. The Me
 | --- | --- | --- |
 | Soldier | Perimeter watch, supply run, relief detail with a teammate | Patriot, APC |
 | Engineer | Motor pool service, flight line refueling, recovery run | Brigade |
-| Pilot | Flight check, practice flight, air cargo, rescue hover, jet navigation | Airmule, Cargobob, P-996 LAZER |
+| Pilot | Basic and advanced flight, air cargo, rescue hover, jet maneuvers | Airmule, Cargobob, P-996 LAZER |
 
-**Personnel** lets you muster a teammate at HQ. Request a briefing, have them follow on foot, hold position, patrol or dismiss them. Military recognition runs worldwide, including off duty and in vehicles. On first contact with the military faction, VIMil samples its attitude toward the player and requests Respect across the faction. It also monitors nearby military, Navy and Coast Guard NPCs for scripted combat against you. Local affiliations are restored as you leave. The faction setting is restored on mod reset or unload. This does not grant access to restricted doors or disable civilian and police reactions. Local orders unlock at Corporal. Commissioned greetings begin at Lieutenant.
+**Personnel** lets you muster a teammate at HQ. Request a briefing, have them follow on foot, hold position, patrol or dismiss them. Military recognition runs worldwide, including off duty and in vehicles. On first contact with the military faction, VIMil samples its attitude toward the player and requests Respect across the faction. It also monitors nearby military, Navy and Coast Guard NPCs for scripted combat against you. VIMil requests reduced alertness for military NPCs showing suspicion. Local affiliations are restored as you leave. The faction setting is restored on mod reset or unload. This does not grant access to restricted doors or disable civilian and police reactions. Local orders unlock at Corporal. Commissioned greetings begin at Lieutenant.
 
 ### Refuel an aircraft
 
@@ -63,17 +62,21 @@ Issue the trainer, select Engineer and start **Flight line refueling**. Park at 
 
 VIMil simulates fuel for its own aircraft. This gauge governs orders and does not modify the game's tank. Aircraft need at least 60% to start a flight order. Below 80% you can also pay 25 credits for a ground crew refill in **Fleet**.
 
-### Earn flight clearance
+### Running the generator oval
 
-![Flight simulator preview with alignment and speed targets](docs/simulator.png)
+Basic training starts near the trailer generator at (-7060, -6905). As the apron loads, VIMil checks ground height and tests each of 16 segments for obstacles at two heights. It tries different widths around the same equipment. If every path is obstructed, clear nearby vehicles and try again. Complete the lap without stopping at each marker. You can replay the course after qualifying, with no duplicate qualification pay.
 
-Select Pilot and complete simulator practice before taking the timed test. Keep the target centered and adjust throttle until the speed is in range. You can miss one gate, but you must pass the final approach. Level the wings as you approach the last gate.
+### Flight Academy
 
-Request the Mammatus, refuel and start **Flight check**. Fly through the gates and land back at HQ. This in-world check and the two simulator qualifications together earn enough Pilot XP for tier three.
+1. Complete foot training, select **Pilot** and find clear pavement at Mile Zero. Open **Academy → Mammatus flight course**. On foot, face the open runway for a fully fueled loan. You can also sit in the pilot seat of a matching aircraft, or use a qualifying Fleet issue. Return any unrelated Fleet vehicle first.
+2. Use the game's aircraft controls. Takeoff starts the timer and sets the course heading. Fly through six gold rings in sequence. Green dots show the next ring. If you miss one, circle back. There is no timeout.
+3. At the last ring, **F5 or LB + X** starts eight advanced gates from your current position and heading. Otherwise, return to Mile Zero. You can turn back at any point during either lap.
+4. Land within the station and stop below 3 m/s for two seconds. Landing early cancels an unfinished basic lap. After the sixth ring, landing keeps the basic result even if you started advanced. Finish all eight advanced gates before landing for the bonus.
+5. The first Mammatus pass gives 400 Pilot XP and unlocks the **LAZER jet course**. A training loan does not transfer ownership. The jet's advanced gates check a 12° climb, 8° dive, 85 m/s pass, pull-up and level exit. The Academy tracks best times separately by aircraft and lap.
 
 ## Promotions
 
-Every 200 service XP adds a level. Rank also requires completed field assignments and qualifications. Basic training and simulator sessions earn XP but do not count as field jobs. At Staff Sergeant, pass four of five command questions to qualify for a commission.
+Every 200 service XP adds a level. Rank also requires completed field assignments and qualifications. Foot training awards XP once. Completed flights count as field jobs. At Staff Sergeant, pass four of five command questions to qualify for a commission.
 
 | Rank | Service XP | Field jobs | Qualification |
 | --- | ---: | ---: | --- |
@@ -90,8 +93,8 @@ Every 200 service XP adds a level. Rank also requires completed field assignment
 
 ## Testing and limitations
 
-Run `python tests/run.py` with the Luau CLI on PATH, or pass the path to the Luau executable as the first argument. The tests exercise career rules, field routes and the terminal in a simulated VISE host. Both images above are previews rendered from the display code with sample data.
+Run `python tests/run.py` with the Luau CLI on PATH, or pass the path to the Luau executable as the first argument. The tests exercise career rules, field routes and the terminal in a simulated VISE host. The terminal preview uses sample data.
 
-Routes are relative to HQ and cannot detect every obstacle. Checkpoint placement and runway alignment still need an in-game survey. Recognition depends on supported NPC models. Live vehicle streaming, NPC behavior, controller bindings and flight handling still need an in-game test.
+Flight routes follow the takeoff heading and cannot detect every obstacle. The oval uses local collision checks, not a full surveyed fence map. In-game course placement and the visibility of military suspicion indicators still need visual confirmation.
 
 Licensed under [GPL-3.0](LICENSE). Game assets and the VISE runtime are separate and are not distributed here.

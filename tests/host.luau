@@ -6,9 +6,13 @@ local key,focus,tick,hud,restore,stored
 local occupied,spawned,motor,driving=false,false,false,false
 local here={x=0,y=0,z=1,h=0}
 stored={base=table.clone(here),credits=255}
+local trackRay=nil
+local fence=true
+local projections=0
 local scenery,lookups=true,0
 local door,locked,angle,rays=false,true,0,0
 local car={}
+local awareness=0
 local assigned=false
 local relation=5
 local militaryModel=true
@@ -22,14 +26,28 @@ local function native(n,sig,h,...)
     if h==guard then
         if n=="ENTITY::GET_ENTITY_TYPE" then return 1 end
         if n=="ENTITY::GET_ENTITY_MODEL" then return if militaryModel then "0x3FDCA8BFD9F800AE" else "0x1" end
+        if n=="PLAYER::_GET_SUSPICION_LEVEL_OF_PED" then return 0.6 end
+        if n=="PED::_SET_ENEMY_AWARENESS_LEVEL" then awareness+=1 end
         if n=="PED::GET_RELATIONSHIP_BETWEEN_PEDS" then return relation end
         if n=="PED::IS_PED_IN_COMBAT" then return hostile end
         if n=="PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS" then blocked=(...) end
         if n=="TASK::CLEAR_PED_TASKS_IMMEDIATELY" then hostile=false end
     end
-    if n=="SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE" then rays+=1 return if door then 1 else 0 end
+    if n=="SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE" then
+        rays+=1
+        local _,z=...
+        trackRay=if h> -7100 and h< -7020 then z else nil
+        return if door or trackRay then 1 else 0
+    end
     if n=="SHAPETEST::GET_SHAPE_TEST_RESULT" then
         local hit,point,_,entity=...
+        if trackRay then
+            local block=fence and trackRay~=7
+            if block then fence=false end
+            buffer.writei32(hit,0,if trackRay==7 or block then 1 else 0)
+            buffer.writef32(point,8,3.7)
+            return 2
+        end
         buffer.writei32(hit,0,1)
         buffer.writef32(point,0,here.x)
         buffer.writef32(point,4,here.y+1)
@@ -68,7 +86,7 @@ local vise={log=function(line) assert(not line:find("tick error"),line) end,
     on_tick=function(f) tick=f end,on_unload=noop,events={on=function(k,f) restore=f end},
     native={available=yes,call=native},
     input={pad_is_down=no,pad_just_pressed=no,just_pressed=function(k) return k==key end}}
-local ui={busy=function() return focus~=nil end,register=noop,hud=function(f) hud=f end,
+local ui={hooks={world_to_screen=function() projections+=1 return 0.5,0.5 end},busy=function() return focus~=nil end,register=noop,hud=function(f) hud=f end,
     focus=function(p) focus=p p:_opened() end,
     unfocus=function(p) p:_closed() focus=nil end,
     input={held=function(k) return key==k end,pressed=function(k) return key==k end,device=function() return "keyboard" end},
@@ -135,6 +153,8 @@ assert(ctx.duty and stored.base)
 press("right") press("right")
 press("accept")
 assert(not ctx.open and ctx.job.id=="basic")
+here=ctx.job.route[1].point waitFor(1.1)
+assert(ctx.job.checked and ctx.job.candidate==2 and projections>0)
 for _,step in ctx.job.route do here=step.point waitFor(step.hold+0.3) end
 assert(not ctx.job and stored.cert.basic)
 assert(allowed(3,true) and not allowed(3,false) and not allowed(4,true))
@@ -143,16 +163,13 @@ state.skills.Engineer=120
 assert(allowed(4,true))
 state.path="Pilot"
 assert(not allowed(4,true))
-state.cert.sim=true
+state.cert.circuit=true
 assert(allowed(4,true) and not allowed(4,false))
-state.cert.sim=nil
+state.cert.circuit=nil
 state.path="Soldier"
 press("F6")
 press("down") press("accept")
-assert(ctx.sim)
-waitFor(1)
-press("back")
-assert(not ctx.sim and ctx.open)
+assert(not ctx.job and ctx.open and not w.pending)
 press("right") press("right")
 assert(ctx.tab==5)
 occupied=true press("accept")
@@ -178,7 +195,7 @@ assert(not locked and angle==0.65)
 print("PASS: Mile Zero migration, GPS, general entry, qualification and rank checks, access changes and restoration")
 assert(not ctx.duty and not assigned and released and not w.asset)
 assert(textCount>200)
-print("PASS: integrated terminal, basic course, simulator, blocked and successful delivery, personnel recognition and cleanup")
+print("PASS: integrated terminal, generator oval, Academy, blocked and successful delivery, personnel recognition and cleanup")
 
 local east=Station.zones[6]
 assert(Station.allowed(east,S,state,false))
@@ -203,3 +220,39 @@ restore()
 assert(relation==5 and not blocked and not assigned)
 print("PASS: worldwide recognition by military group off duty, in vehicles and on foot, alliance restoration")
 print("PASS: east checkpoint off-duty arrival by vehicle, hostile guard stand-down and departure cleanup")
+
+assert(awareness>0)
+here=table.clone(state.base)
+ctx.duty=true
+state.path="Pilot"
+state.skills.Pilot=0
+state.cert.circuit=nil
+state.owned.trainer=nil
+spawned=false
+waitFor(0.1)
+local before=state.credits
+academy(false)
+waitFor(0.4)
+assert(ctx.job and ctx.job.id=="circuit" and w.asset.loan and w.asset.fuel==100,tostring(ctx.notice))
+assert(not state.owned.trainer and state.credits==before)
+assert(not ctx.job.launched)
+local originalField=w.field
+local flight={pos=here,driver=true,speed=65,airborne=true,assetPos=here}
+function w:field(dt,action) flight.action=action return flight end
+waitFor(0.1)
+assert(ctx.job.launched)
+for _,g in ctx.job.route do flight.pos=g.point waitFor(0.1) end
+assert(ctx.job.choice and not state.cert.circuit)
+press("F5")
+assert(ctx.job.advanced)
+for _,g in ctx.job.route do flight.pos=g.point waitFor(0.1) end
+assert(ctx.job.advancedPassed and not state.cert.circuit)
+flight.pos=state.base flight.speed=0 flight.airborne=false
+waitFor(2.5)
+assert(not ctx.job and state.cert.circuit and state.cert.planeAdvanced and state.skills.Pilot==560)
+assert(state.best.plane and state.best.planeAdvanced)
+w.field=originalField
+print("PASS: blocked oval reroute, world markers, in-flight action and advanced credit on touchdown")
+w:release()
+assert(not w.asset)
+print("PASS: military awareness suppression, full-fuel trainer loan, no permanent purchase")

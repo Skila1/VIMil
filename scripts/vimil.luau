@@ -23,13 +23,14 @@ local function award(...)
     notify(message)
 end
 local function finish(reason)
+    if ctx.job and ctx.job.asset and ctx.job.asset.external and w.asset==ctx.job.asset then w:release() end
     ctx.job=nil
     ctx.target=nil
     w:mark(nil)
     if reason then notify(reason) end
 end
 local function standDown(fullReset)
-    ctx.job,ctx.target,ctx.sim,ctx.quiz=nil,nil,nil,nil
+    ctx.job,ctx.target,ctx.quiz=nil,nil,nil
     access:clear()
     ctx.duty=false
     w:cleanup(fullReset~=true)
@@ -38,7 +39,9 @@ local function standDown(fullReset)
 end
 local function begin(id)
     if ctx.job or w.pending then notify("Finish the current job or delivery.") return end
-    if not w:atBase() then notify("Return to HQ to start orders.") return end
+    if not w:atBase() and not (T.flight(id) and Station.sector(w.pos) and w.pos.z<20) then
+        notify("Return to HQ to start orders.") return
+    end
     local j=S.jobs[id]
     local a=w.asset
     local locked=S.jobLock(state,id,a and a.v)
@@ -50,14 +53,24 @@ local function begin(id)
     end
     if id=="inspect" and a.serviced then notify("Drive 500 m before the next scheduled service.") return end
     if id=="fuel" and a.fuel>=80 then notify("Tank above 80%. No service required.") return end
+    if a and a.loan and not T.flight(id) and id~="basic" and id~="sentry" and id~="relief" then
+        notify("Return the Academy loan before field jobs.") return
+    end
     if j.path=="Pilot" and a.fuel<60 then notify("60% fuel required. Request ground service in Fleet.") return end
     ctx.job=T.start(id,state.base,j.time)
+    ctx.job.jet=id=="intercept"
     ctx.job.asset=if id~="basic" and id~="sentry" and id~="relief" then a else nil
     ctx.close=true
     notify(j.title.." started")
 end
 local function runJob(dt,action)
     local snapshot=w:field(dt,action)
+    if w.startLesson then
+        local lesson=w.startLesson
+        w.startLesson=nil
+        begin(lesson)
+        ctx.close=ctx.open
+    end
     local a=w.asset
     if a and snapshot.driver and a.serviced then
         a.travel=(a.travel or 0)+snapshot.speed*dt
@@ -65,9 +78,16 @@ local function runJob(dt,action)
     end
     local j=ctx.job
     if not j then return end
+    if T.flight(j.id) and j.launched and not snapshot.driver then
+        j.absent=(j.absent or 0)+dt
+        if j.absent>3 then finish("Flight cancelled. Pilot left the aircraft.") return end
+    else j.absent=0 end
     if j.id=="relief" and not w.buddy then finish("Team unavailable. Muster another teammate.") return end
     if j.asset and a~=j.asset then finish("Assignment cancelled. Vehicle unavailable.") return end
     if j.asset and S.jobs[j.id].path=="Pilot" and a.fuel<=0 then finish("Fuel reserve exhausted. Return for service.") return end
+    if T.flight(j.id) then
+        snapshot.atStation=Station.sector(snapshot.pos)~=nil and math.abs(snapshot.pos.z-state.base.z)<12
+    end
     local obj=j.route[j.stage]
     if obj.mode=="front" or obj.mode=="rear" then
         if snapshot.assetPos then snapshot.point=T.point(snapshot.assetPos,0,if obj.mode=="front" then 3 else -3) end
@@ -78,6 +98,10 @@ local function runJob(dt,action)
     if not ctx.target or T.distance(ctx.target,target)>3 then
         w:mark(target)
         ctx.target=target
+    end
+    if j.id=="basic" and not j.checked then
+        if w:survey(j)=="blocked" then finish("Oval blocked. Clear the apron and retry.") end
+        return
     end
     local event,reason=T.step(j,snapshot,dt)
     if event=="advance" then
@@ -94,7 +118,20 @@ local function runJob(dt,action)
         end
         local def=S.jobs[j.id]
         finish()
-        award(j.id,def.title,def.xp,def.path,def.cert)
+        local bonus=if j.advancedPassed then (if j.jet then 270 else 160) else 0
+        local title=def.title
+        if j.basicPassed then
+            local key=if j.jet then "jet" else "plane"
+            state.best=state.best or {}
+            state.best[key]=math.min(state.best[key] or math.huge,j.basicTime)
+            if j.advancedPassed then
+                state.cert[key.."Advanced"]=true
+                local k=key.."Advanced"
+                state.best[k]=math.min(state.best[k] or math.huge,j.advancedTime)
+            end
+            title=string.format("%s %.1fs",if j.advancedPassed then key.." advanced" else title,j.advancedTime or j.basicTime)
+        end
+        award(j.id,title,def.xp+bonus,def.path,def.cert)
     end
 end
 local function groundService()
@@ -110,11 +147,22 @@ local function groundService()
     save()
     notify("Ground crew filled the tank. 25 cr paid.")
 end
-local function startSim(exam)
-    if w.riding or not w:atBase() or ctx.job then notify("Report to HQ on foot between assignments.") return end
-    if exam and not state.cert.practice then notify("Pass the practice circuit first.") return end
-    ctx.sim=T.sim(exam)
-    ctx.notice=nil
+local function academy(jet)
+    if ctx.job or w.pending then notify("Finish your current orders first.") return end
+    local id=if jet then "intercept" elseif state.cert.circuit then "training" else "circuit"
+    if not Station.sector(w.pos) or math.abs(w.pos.z-state.base.z)>12 then
+        notify("Start on the ground at Mile Zero.") return
+    end
+    if w.asset then begin(id) return end
+    local v=S.fleet[if jet then 9 else 6]
+    local lock=S.jobLock(state,id,v)
+    if lock then notify(lock) return end
+    if w.riding then
+        if not w:useParked(v,id) then notify("Pilot the matching aircraft or request a loan on foot.") return end
+        begin(id)
+    else
+        w:issue(v,id)
+    end
 end
 local function quiz()
     if state.cert.command then notify("Commission already earned.") return end
@@ -183,14 +231,19 @@ local function rows()
     elseif not ctx.duty and ctx.tab~=7 then
         add("Report for duty","HQ","Open Service to start your shift.",function() ctx.tab=1 ctx.row=1 end)
     elseif ctx.tab==3 then
-        add("Basic training",if state.cert.basic then "PASSED" else "100 XP",S.jobs.basic.info,function() begin("basic") end)
-        add("Flight simulator",if state.cert.practice then "PRACTICE" else "TRAIN","Steer the gate onto the crosshair. Match speed and finish with level wings.",function() startSim(false) end)
-        add("Simulator test",if state.cert.sim then "PASSED" else "150 XP","Five gates, crosswind and a final approach. Clear four including the last.",function() startSim(true) end)
+        add("Basic training",if state.cert.basic then "REPLAY" else "100 XP",S.jobs.basic.info,function() begin("basic") end)
+        for _,jet in {false,true} do
+            local key=if jet then "jet" else "plane"
+            local best=state.best and state.best[key]
+            local info=if jet then "Basic flight required. Fly the LAZER through climbs, dives and a fast pass." else "Pilot career. Fly six rings in the Mammatus. Land or continue with F5 / LB + X."
+            add(if jet then "LAZER jet course" else "Mammatus flight course",if best then string.format("%.1fs",best) else "FLY",
+                info.." Free loan on foot at base.",function() academy(jet) end)
+        end
         add("Command exam",if state.cert.command then "PASSED" else "100 XP","Staff Sergeant or higher. Score at least four of five for a commission.",quiz)
     elseif ctx.tab==4 then
         for _,id in S.jobOrder do
             local j=S.jobs[id]
-            if j.path==state.path then
+            if j.path==state.path and not T.flight(id) then
                 local lock=S.jobLock(state,id,w.asset and w.asset.v)
                 add(j.title,if lock then "LOCKED" else j.xp.." XP",j.info..(if lock then " "..lock else ""),function() begin(id) end)
             end
@@ -198,7 +251,7 @@ local function rows()
     elseif ctx.tab==5 then
         if w.asset then
             add("Park and shut down","SERVICE",w.asset.v.name.." / Stop the engine before servicing.",function() w:park() end)
-            if w.asset.v.air then add("Ground crew refill","25 CR","Park at HQ, exit and stay beside the aircraft.",groundService) end
+            if w.asset.v.air and not w.asset.loan then add("Ground crew refill","25 CR","Park at HQ, exit and stay beside the aircraft.",groundService) end
             add("Return vehicle","RELEASE","Release the current vehicle to the game. You keep its unlock.",function()
                 if ctx.job or w.riding or w.pending then notify("Finish orders and exit the vehicle first.") return end
                 w:release() notify("Vehicle released.")
@@ -239,33 +292,17 @@ function panel:_opened()
 end
 function panel:_closed()
     ctx.open=false
-    ctx.sim=nil
     ctx.quiz=nil
     ctx.close=false
-end
-local function flight(dt,I)
-    local f=ctx.sim
-    local function axis(plus,minus)
-        return (if I.held(plus) then 1 else 0)-(if I.held(minus) then 1 else 0)
-    end
-    T.fly(f,dt,axis("right","left"),axis("up","down"),axis("tab_right","tab_left"))
-    if f.done then
-        ctx.sim=nil
-        if f.passed then
-            if f.exam then award("sim","Simulator test",150,"Pilot",true)
-            else award("practice","Simulator training",40,"Pilot",true) end
-        else notify(f.reason) end
-    end
 end
 function panel:update(dt)
     local I=UI.input
     if ctx.close or not ctx.ready then return false end
     if not I.held("accept") and not I.held("back") then ctx.block=false end
     if not ctx.block and I.pressed("back") then
-        if ctx.sim or ctx.quiz then ctx.sim=nil ctx.quiz=nil ctx.row=1 return true end
+        if ctx.quiz then ctx.quiz=nil ctx.row=1 return true end
         return false
     end
-    if ctx.sim then flight(dt,I) return true end
     if not ctx.quiz then
         if I.pressed("left") or I.pressed("tab_left") then moveTab(-1)
         elseif I.pressed("right") or I.pressed("tab_right") then moveTab(1) end
@@ -283,7 +320,6 @@ function panel:update(dt)
 end
 function panel:draw(top)
     if not top then return end
-    if ctx.sim then Render.flight(UI,ctx.sim) return end
     local list=rows()
     ctx.row=math.clamp(ctx.row,1,#list)
     Render.terminal(UI,ctx,list)
@@ -329,7 +365,7 @@ local function tick(dt)
             UI.hud(function() if not UI.busy() then Render.hud(UI,ctx) end end)
             ctx.registered=true
         end
-        notify("VIMil 0.2.4 ready   /   F6 or LB + Y")
+        notify("VIMil 0.3.0 ready   /   F6 or LB + Y")
     end
     if vise.input.just_pressed("F6") or chord("Y") then
         if ctx.open then UI.unfocus(panel) else open() end
