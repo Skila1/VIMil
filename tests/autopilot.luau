@@ -97,8 +97,8 @@ for _,side in {-1,1} do
     assert(not flick(g,-side))
     assert(not flick(g,0,0.8) and not flick(g,side))
 end
-local x,double=0,false
-local input={pad_axis=function(k) return if k=="LX" then x else 0 end,pad_is_down=function() return double end}
+local x,double,held=0,false,false
+local input={pad_axis=function(k) return if k=="LX" then x else 0 end,pad_is_down=function(k) return (k=="RB" and double) or (k=="A" and held) end}
 local function stick(v,busy)
     x=v
     a:rollTick(1/30,input,busy,false)
@@ -137,3 +137,18 @@ assert(cameras==1)
 stick(0,true)
 assert(not a.roll and cameras==0 and views>300)
 print("PASS: preserved camera origin, tilt, FOV and cleanup, roll preserves climb, dive, bank and heading")
+
+held=true
+double=false
+initialPitch,initialBank,initialYaw=0.26,-0.18,0.9
+for i=1,60 do stick(0) end
+assert(not a.roll)
+stick(1) stick(0) stick(1)
+for i=1,1800 do stick(1) end
+assert(a.roll and a.roll.extra and cameras==1)
+held=false
+for i=1,65 do stick(1) end
+assert(not a.roll and math.abs(finalPitch-initialPitch)<0.001 and math.abs(roll-initialBank-2*math.pi)<0.01)
+for i=1,60 do stick(1) end
+assert(not a.roll and cameras==0)
+print("PASS: hold A alone ignored, sustained 60 second roll, release restores entry angle without retrigger")

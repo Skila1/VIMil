@@ -67,7 +67,7 @@ function R.terminal(ui,c,rows)
     end
     if c.notice then label(c.notice:sub(1,48),34,626,17,gold,1190) end
     d.rect(x+30,y+679,1200,1,rail)
-    label(if ui.input.device()=="pad" then "LB/RB  Tabs      A  Select      B  Back"
+    label(if ui.input.device()=="pad" then (if c.world.riding then "D-PAD  Tabs      A  Select      B  Back" else "LB/RB  Tabs      A  Select      B  Back")
         else "LEFT/RIGHT  Tabs      ENTER  Select      BACKSPACE  Back",32,709,15,dim,1190)
 end
 -- Project the active gate from world space. Dashes keep this below the
@@ -109,7 +109,7 @@ function R.hud(ui,c)
         local top=y+(if j then 194 else 90)
         d.rect(x,top,442,44,bg)
         text(d,"AP   "..ap.status,x+14,top+13,15,green,254)
-        text(d,"F9  /  LB + R3",x+288,top+13,15,gold,145)
+        text(d,"F9  /  RB + R3",x+288,top+13,15,gold,145)
     end
     if j then gate(ui,c,j) end
     d.round_rect(x,y,442,if j then 186 else 82,6,bg)
@@ -131,7 +131,7 @@ function R.hud(ui,c)
             text(d,string.format("%.1fs",j.elapsed),x+352,y+82,15,gold,80)
         elseif j.limit then text(d,math.ceil(j.limit-j.elapsed).."s",x+362,y+82,15,gold) end
         local meter=obj.mode=="meter"
-        local prompt=if meter then string.format("%.0f%%   F5 or LB + X at 90-100%%",j.meter or 0) else j.prompt or "Proceed to marker"
+        local prompt=if meter then string.format("%.0f%%   F5 or %s + X at 90-100%%",j.meter or 0,if c.world.riding then "RB" else "LB") else j.prompt or "Proceed to marker"
         text(d,prompt,x+18,y+122,15,gold,408)
         local ratio=if meter then (j.meter or 0)/100 elseif j.choice or j.advancedPassed then 1
             elseif obj.hold==0 then (j.stage-1)/#j.route else j.held/obj.hold

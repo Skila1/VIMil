@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.4.3 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.4.4 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -14,7 +14,7 @@ Use `-WhatIf` to preview changes. Run the installer again to update. It backs up
 
 ## First shift
 
-1. Wait for the ready message about ten seconds after gameplay begins. Press F6 or LB + Y and select **Service → Report for duty** anywhere, including inside a vehicle.
+1. Wait for the ready message about ten seconds after gameplay begins. Press F6, LB + Y on foot or RB + Y in a vehicle and select **Service → Report for duty** anywhere, including inside a vehicle.
 2. Select **Mile Zero Air Station** separately to set GPS when you want to visit HQ. Check-in leaves your current waypoint alone.
 3. Start **Basic training** in **Academy**. Follow the GPS blip to the generator trailer on the apron. Run through the gold markers in order around the oval. Green dots preview the next marker. This earns Private and unlocks the fleet.
 4. Pick a specialty under **Career**. Try **Perimeter watch** in **Orders** for a first assignment without a vehicle. The terminal shows what's missing for locked orders and your next promotion.
@@ -22,13 +22,13 @@ Use `-WhatIf` to preview changes. Run the installer again to update. It backs up
 
 | Action | Keyboard | Controller |
 | --- | --- | --- |
-| Toggle terminal | F6 | LB + Y |
-| Fixed-wing autopilot | F9 | LB + right-stick click (R3) |
-| Field action with terminal closed | F5 | LB + X |
-| Change tab | Left / Right | LB / RB |
+| Toggle terminal | F6 | LB + Y on foot, RB + Y in vehicles |
+| Fixed-wing autopilot | F9 | RB + right-stick click (R3) |
+| Field action with terminal closed | F5 | LB + X on foot, RB + X in vehicles |
+| Change tab | Left / Right | D-pad left/right, also LB / RB on foot |
 | Select row | Up / Down | Left stick up / down |
 | Confirm / back | Enter / Backspace | A / B |
-| Continue to advanced flight after the sixth gate | F5 | LB + X |
+| Continue to advanced flight after the sixth gate | F5 | RB + X |
 
 ## Mile Zero Air Station
 
@@ -59,13 +59,15 @@ Each specialty has five tiers at 0, 120, 400, 900 and 1,600 specialty XP. The Me
 
 ### Controller flight maneuvers
 
-In a fixed-wing aircraft, push the left stick hard left or right, let it return to center, then flick it in the same direction within 0.34 seconds. This performs a barrel roll in that direction. Hold **LB** on the second flick for a climbing double corkscrew. Holding the stick out, changing direction without centering or a partial release cannot trigger a roll.
+In a fixed-wing aircraft, push the left stick hard left or right, let it return to center, then flick it in the same direction within 0.34 seconds. This performs a barrel roll in that direction. Hold **RB** on the second flick for a climbing double corkscrew. Holding the stick out, changing direction without centering or a partial release cannot trigger a roll.
+
+After activation, **hold A** to keep rolling in the same direction. Release A to finish the current turn and recover the entry angle. A by itself never starts a roll.
 
 Fly at least 30 m/s and allow 55 m above the ground for a roll or 100 m for the corkscrew. Both maneuvers return to the pitch, bank and heading you had at the start. The camera follows your position while keeping the viewing angle, tilt, offset and field of view captured at the second flick. It blends back to the normal flight camera afterward. The terminal blocks gesture input. Use the autopilot toggle to interrupt a maneuver.
 
 ### Fixed-wing autopilot
 
-After takeoff, close the menu and press **F9** or hold **LB and click the right stick**. Without a map pin, the aircraft levels out and holds its heading and cruise altitude. Place or change a waypoint on the map for GPS guidance. The HUD shows distance and switches to **ORBIT** on arrival. Set a new waypoint to leave the holding pattern.
+After takeoff, close the menu and press **F9** or hold **RB and click the right stick**. Without a map pin, the aircraft levels out and holds its heading and cruise altitude. Place or change a waypoint on the map for GPS guidance. The HUD shows distance and switches to **ORBIT** on arrival. Set a new waypoint to leave the holding pattern.
 
 Autopilot checks altitude and casts forward, downward and wingtip probes to climb or turn away from detected obstacles. It can miss unloaded objects, thin obstacles or fast traffic. Stay ready to take over. Use the toggle again, deflect the left stick or press a directional flight key to resume manual control. Autopilot disengages on touchdown, pilot exit or repeated failed terrain scans. Takeoff and landing remain manual.
 
@@ -93,7 +95,7 @@ Basic training starts near the trailer generator at (-7060, -6905). As the apron
 
 1. Complete foot training, select **Pilot** and find clear pavement at Mile Zero. Open **Academy → Mammatus flight course**. On foot, face the open runway for a fully fueled loan. You can also sit in the pilot seat of a matching aircraft, or use a qualifying Fleet issue. Return any unrelated Fleet vehicle first.
 2. Use the game's aircraft controls. Takeoff starts the timer and sets the course heading. Fly through six gold rings in sequence. Green dots show the next ring. If you miss one, circle back. There is no timeout.
-3. At the last ring, **F5 or LB + X** starts eight advanced gates from your current position and heading. Otherwise, return to Mile Zero. You can turn back at any point during either lap.
+3. At the last ring, **F5 or RB + X** starts eight advanced gates from your current position and heading. Otherwise, return to Mile Zero. You can turn back at any point during either lap.
 4. Land within the station and stop below 3 m/s for two seconds. Landing early cancels an unfinished basic lap. After the sixth ring, landing keeps the basic result even if you started advanced. Finish all eight advanced gates before landing for the bonus.
 5. The first Mammatus pass gives 400 Pilot XP and unlocks the **LAZER jet course**. A training loan does not transfer ownership. The jet's advanced gates check a 12° climb, 8° dive, 85 m/s pass, pull-up and level exit. The Academy tracks best times separately by aircraft and lap.
 

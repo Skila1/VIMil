@@ -132,7 +132,7 @@ function A.new(w,call,position,notify)
             local speed=call("ENTITY::GET_ENTITY_SPEED","h->f32",h) or 0
             local agl=call("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND","h,b->f32",h,true)
             local pitch,bank,heading=call("ENTITY::GET_ENTITY_ROTATION","h,i32->v3",h,2)
-            local double=input.pad_is_down("LB")
+            local double=input.pad_is_down("RB")
             if not p or not bank or speed<30 or not agl or agl<(if double then 100 else 55) then
                 notify("Roll needs more altitude or speed")
                 return
@@ -147,10 +147,19 @@ function A.new(w,call,position,notify)
         local agl=call("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND","h,b->f32",h,true)
         if not agl or agl<25 then restoreCamera(true) self.roll=nil return end
         trackView(h,dt)
+        -- Only an already active maneuver reads A. Recycle one revolution
+        -- at a time so long holds never accumulate unbounded Euler angles.
         r.elapsed+=dt
+        local held=input.pad_is_down("A")
+        if held and r.elapsed>=r.duration then
+            r.elapsed-=r.duration
+            r.duration=if r.turns==2 then 1.575 else 1.95
+            r.extra=true
+        end
         local u=math.min(r.elapsed/r.duration,1)
-        local blend=u*u*(3-2*u)
-        local phase=2*math.pi*r.turns*blend
+        local turns=if r.extra then 1 else r.turns
+        local theta=2*math.pi*u*turns
+        local phase=theta-0.32*math.sin(theta)
         local arc=math.sin(math.pi*u)
         -- Centre the arc on the incoming attitude. Both offsets vanish at
         -- the exit, including during a climb, dive or existing bank.
@@ -161,7 +170,7 @@ function A.new(w,call,position,notify)
         local horizontal=r.speed*math.cos(pitch)
         call("ENTITY::SET_ENTITY_ROTATION","h,v3,i32,b->",h,pitch,bank,yaw,2,true)
         call("ENTITY::SET_ENTITY_VELOCITY","h,v3->",h,-math.sin(yaw)*horizontal,math.cos(yaw)*horizontal,r.speed*math.sin(pitch))
-        if u>=1 then restoreCamera(true) self.roll=nil end
+        if u>=1 and not held then restoreCamera(true) self.roll=nil end
     end
     function self:stop(message)
         restoreCamera(false)
@@ -193,7 +202,7 @@ function A.new(w,call,position,notify)
             local pitch,bank=call("ENTITY::GET_ENTITY_ROTATION","h,i32->v3",h,2)
             self.pitch,self.bank=pitch or 0,bank or 0
             self.check,self.scan,self.avoid,self.turn,self.fail=0,0,0,0,0
-            notify("Autopilot on / F9 or LB + R3 to release")
+            notify("Autopilot on / F9 or RB + R3 to release")
         end
         self.check-=dt
         if self.check<=0 then

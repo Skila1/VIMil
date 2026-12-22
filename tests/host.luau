@@ -263,7 +263,7 @@ print("PASS: military awareness suppression, full-fuel trainer loan, no permanen
 
 driving=true
 airborne=true
-vise.input.pad_is_down=function(k) return key=="autopad" and k=="LB" end
+vise.input.pad_is_down=function(k) return key=="autopad" and k=="RB" end
 vise.input.pad_just_pressed=function(k) return key=="autopad" and k=="R3" end
 press("F9")
 assert(w.autopilot.plane and w.autopilot.status=="LEVEL HOLD")
@@ -278,4 +278,22 @@ assert(w.autopilot.plane)
 vise.input.pad_axis=function(k) return if k=="LX" then 0.7 else 0 end
 waitFor(0.1)
 assert(not w.autopilot.plane)
-print("PASS: F9, LB + R3, terminal input isolation and stick override")
+print("PASS: F9, RB + R3, terminal input isolation and stick override")
+
+vise.input.pad_is_down=function(k) return (key=="lb" and k=="LB") or (key=="rb" and k=="RB") end
+vise.input.pad_just_pressed=function(k) return (key=="lb" or key=="rb") and k=="Y" end
+local tab=ctx.tab
+press("lb")
+assert(not ctx.open)
+press("rb")
+assert(ctx.open and ctx.tab==tab)
+press("tab_left")
+assert(ctx.tab==tab)
+press("rb")
+assert(not ctx.open)
+driving=false airborne=false
+press("rb")
+assert(not ctx.open)
+press("lb")
+assert(ctx.open)
+print("PASS: vehicle RB terminal and D-pad tabs, LB only on foot")

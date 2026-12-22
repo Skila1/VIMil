@@ -239,7 +239,7 @@ local function rows()
         for _,jet in {false,true} do
             local key=if jet then "jet" else "plane"
             local best=state.best and state.best[key]
-            local info=if jet then "Basic flight required. Fly the LAZER through climbs, dives and a fast pass." else "Pilot career. Fly six rings in the Mammatus. Land or continue with F5 / LB + X."
+            local info=if jet then "Basic flight required. Fly the LAZER through climbs, dives and a fast pass." else "Pilot career. Fly six rings in the Mammatus. Land or continue with F5 / RB + X."
             add(if jet then "LAZER jet course" else "Mammatus flight course",if best then string.format("%.1fs",best) else "FLY",
                 info.." Free loan on foot at base.",function() academy(jet) end)
         end
@@ -308,8 +308,9 @@ function panel:update(dt)
         return false
     end
     if not ctx.quiz then
-        if I.pressed("left") or I.pressed("tab_left") then moveTab(-1)
-        elseif I.pressed("right") or I.pressed("tab_right") then moveTab(1) end
+        local bumpers=not w.riding and not vise.input.pad_just_pressed("Y")
+        if I.pressed("left") or (bumpers and I.pressed("tab_left")) or (w.riding and vise.input.just_pressed("Q")) then moveTab(-1)
+        elseif I.pressed("right") or (bumpers and I.pressed("tab_right")) or (w.riding and vise.input.just_pressed("E")) then moveTab(1) end
     end
     local list=rows()
     ctx.row=math.clamp(ctx.row,1,#list)
@@ -333,7 +334,7 @@ local function open()
     if ctx.ready and not UI.busy() then UI.focus(panel) end
 end
 local function chord(button)
-    return vise.input.pad_is_down("LB") and vise.input.pad_just_pressed(button)
+    return vise.input.pad_is_down(if w.riding then "RB" else "LB") and vise.input.pad_just_pressed(button)
 end
 local function callReady()
     local ok,result=pcall(vise.native.call,"CAMERA::IS_SCREEN_FADED_IN","->b")
@@ -370,7 +371,7 @@ local function tick(dt)
             UI.hud(function() if not UI.busy() then Render.hud(UI,ctx) end end)
             ctx.registered=true
         end
-        notify("VIMil 0.4.3 ready   /   F6 or LB + Y")
+        notify("VIMil 0.4.4 ready   /   F6 or "..(if w.riding then "RB" else "LB").." + Y")
     end
     if vise.input.just_pressed("F6") or chord("Y") then
         if ctx.open then UI.unfocus(panel) else open() end

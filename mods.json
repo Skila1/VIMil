@@ -2,7 +2,7 @@
   "schema": "vise.mod_package.v1",
   "id": "vimil",
   "name": "VIMil",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "type": "luau",
   "author": "Skila1",
   "target_build": "1.0.2.1",
@@ -19,9 +19,9 @@
     "scripts/lib/vimil_display.luau"
   ],
   "controls": {
-    "F6": "Service terminal (LB + Y)",
-    "LX double flick": "Left or right barrel roll, hold LB on second flick for climbing corkscrew",
-    "F9": "Aircraft autopilot (LB + R3)",
-    "F5": "Field action (LB + X)"
+    "F6": "Service terminal (LB + Y on foot, RB + Y in vehicles)",
+    "LX double flick": "Left or right barrel roll, hold RB on second flick for climbing corkscrew, hold A to continue",
+    "F9": "Aircraft autopilot (RB + R3)",
+    "F5": "Field action (LB + X on foot, RB + X in vehicles)"
   }
 }

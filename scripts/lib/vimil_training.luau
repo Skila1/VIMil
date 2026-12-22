@@ -85,7 +85,7 @@ local function fly(j,s,dt)
     end
     j.stopped=0
     if j.choice then
-        if not s.action then prompt("F5 / LB + X   Advanced   |   Land to finish") return end
+        if not s.action then prompt("F5 / RB + X   Advanced   |   Land to finish") return end
         j.choice=false
         j.advanced=true
         j.route=course(s.assetPos or s.pos,j.jet,true)
