@@ -155,15 +155,22 @@ assert(not a.roll and cameras==0)
 print("PASS: hold A alone ignored, sustained 60 second roll, release restores entry angle without retrigger")
 
 local viewYaw,viewPitch,viewBank
+local range=12
 local function flycam(name,sig,h,...)
-    if name=="CAMERA::GET_FINAL_RENDERED_CAM_COORD" then return p.x,p.y-32,p.z+4 end
+    if name=="CAMERA::GET_FINAL_RENDERED_CAM_COORD" then return p.x,p.y-range,p.z+4 end
     if name=="CAMERA::GET_FINAL_RENDERED_CAM_ROT" then return 0.25,-0.18,math.rad(123) end
     if name=="CAMERA::CREATE_CAMERA_WITH_PARAMS" then cameras+=1 return 11 end
     if name=="CAMERA::SET_CAM_ROT" then viewPitch,viewBank,viewYaw=... return end
-    if name=="CAMERA::SET_CAM_COORD" then return end
+    if name=="CAMERA::SET_CAM_COORD" then
+        local x,y,z=...
+        assert(math.abs((x-p.x)^2+(y-p.y)^2+(z-p.z)^2-range^2-16)<0.001)
+        return
+    end
     return native(name,sig,h,...)
 end
 w.jet={jet=true}
+for _,distance in {12,32,60} do
+range=distance
 p.z=3400 p.pitch=19.6 p.h=math.rad(90.2) w.pos=p
 local high=A.new(w,flycam,function() return p end,function() end)
 for i=1,45 do high:chase(1/30,input,false) end
@@ -174,4 +181,6 @@ assert(math.abs(viewYaw-p.h)<0.002 and math.abs(viewPitch-math.rad(p.pitch)+0.11
 p.z=1050
 for i=1,65 do high:chase(1/30,input,false) end
 assert(not high.camera and cameras==0)
+end
+print("PASS: native near, medium and far zoom through turns and dives")
 print("PASS: high-altitude camera recovers the recorded 33-degree offset, follows a steep dive and releases")

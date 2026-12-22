@@ -131,7 +131,12 @@ function A.new(w,call,position,notify)
         if not c.follow then
             c.follow=true
             c.handle=h
-            c.distance=math.clamp(math.sqrt(c.x*c.x+c.y*c.y+c.z*c.z),19,46)
+            -- Preserve the native camera boom in the yaw/pitch frame. Interpolating
+            -- world coordinates cuts across the orbit and zooms in during turns.
+            local flat=c.x*math.sin(c.yaw)-c.y*math.cos(c.yaw)
+            c.side=c.x*math.cos(c.yaw)+c.y*math.sin(c.yaw)
+            c.back=flat*math.cos(c.pitch)-c.z*math.sin(c.pitch)
+            c.lift=flat*math.sin(c.pitch)+c.z*math.cos(c.pitch)
             c.look,c.tilt=0,0
         end
         local rx=if input.pad_axis then input.pad_axis("RX") or 0 else 0
@@ -144,10 +149,10 @@ function A.new(w,call,position,notify)
         c.yaw+=math.clamp(delta(c.yaw,targetYaw)*f,-dt*3,dt*3)
         c.pitch+=math.clamp(delta(c.pitch,targetPitch)*f,-dt*2.5,dt*2.5)
         c.bank=approach(c.bank,0,dt*2)
-        local distance=c.distance
-        c.x+=(math.sin(c.yaw)*math.cos(c.pitch)*distance-c.x)*f
-        c.y+=(-math.cos(c.yaw)*math.cos(c.pitch)*distance-c.y)*f
-        c.z+=(-math.sin(c.pitch)*distance+1.2-c.z)*f
+        local flat=c.back*math.cos(c.pitch)+c.lift*math.sin(c.pitch)
+        c.x=flat*math.sin(c.yaw)+c.side*math.cos(c.yaw)
+        c.y=-flat*math.cos(c.yaw)+c.side*math.sin(c.yaw)
+        c.z=-c.back*math.sin(c.pitch)+c.lift*math.cos(c.pitch)
         trackView(h,dt)
     end
     function self:rollTick(dt,input,busy,toggle)
