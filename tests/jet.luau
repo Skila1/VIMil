@@ -44,7 +44,7 @@ local input={pad_is_down=function(k) return controls[k] or false end,
     pad_axis=function(k) return controls[k] or 0 end,
     pad_just_pressed=function(k) return controls.tap==k end}
 local yes=function() return true end
-local jet=J.new(w,{call=native,isJet=yes,valid=yes,hash=noop,log=noop,position=function() return {h=0,pitch=0,x=0,y=0,z=altitude} end},noop)
+local jet=J.new(w,{call=native,isJet=yes,valid=yes,hash=noop,log=noop,position=function() return {h=0,pitch=if altitude==1550 then -29.8 elseif altitude==1456 then -47.6 else 0,x=0,y=0,z=altitude} end},noop)
 local function run(keys,frames,menu)
     controls=keys
     for _=1,frames do jet:tick(1/30,input,menu,false) controls.tap=nil end
@@ -128,7 +128,9 @@ print("PASS: thrust follows existing velocity, aft plume, boost cuts out on engi
 engine=true fuel=100 w.asset=nil w.pos={z=1550}
 vx,vy,vertical=0,90,40
 altitude=1550
-run({},2)
+run({},1)
+assert(math.abs(math.deg(pitch)+29.8)<1 and vertical>0)
+run({},80)
 assert(jet.upper and vertical>0)
 local heldPitch=pitch
 for _,z in {1800,2000,2450,2600,4000,5250} do
@@ -146,3 +148,25 @@ w.pos.z=1240 altitude=1240
 run({},1)
 assert(not jet.upper)
 print("PASS: upper flight rejects forced descent, retains steering and eases out of climb by 6250 m")
+
+-- Recorded handoff: nose -47.6 deg, momentum +31 deg at 431 m/s.
+jet:stop()
+altitude=1456 w.pos.z=altitude
+vx,vy,vertical=0,431*math.cos(math.rad(31)),431*math.sin(math.rad(31))
+speed=431
+run({},1)
+assert(math.abs(math.deg(pitch)+47.6)<1 and vertical>0)
+jet:stop()
+altitude=680 w.pos.z=altitude
+vx,vy,vertical=0,120,0
+speed=120
+run({A=true},90)
+assert(jet.upper and jet.power)
+local control=jet.upper
+altitude=1500 w.pos.z=altitude
+run({},5)
+assert(jet.power.cool and jet.upper==control)
+altitude=900 w.pos.z=altitude
+run({},5)
+assert(jet.upper==control and jet.power.cool)
+print("PASS: live pitch transition and continuous high-speed steering across altitude thresholds")

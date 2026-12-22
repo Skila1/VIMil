@@ -210,8 +210,14 @@ function J.new(w,api,notify)
             local _,bank=call("ENTITY::GET_ENTITY_ROTATION","h,i32->v3",h,2)
             if not vx or not bank then return end
             local flat=math.sqrt(vx*vx+vy*vy)
-            u={pitch=math.clamp(math.atan2(vz,flat),-1.46,1.46),yaw=if flat>1 then math.atan2(-vx,vy) else p.h,
-                bank=math.clamp(bank,-1.2,1.2),speed=math.clamp(speed,55,135),last=z,report=0}
+            -- The nose and velocity can disagree by tens of degrees at the
+            -- handoff. Preserve both and ease out the difference over time.
+            local entryPitch=math.clamp(math.atan2(vz,flat),-1.46,1.46)
+            local entryYaw=if flat>1 then math.atan2(-vx,vy) else p.h
+            u={pitch=entryPitch,yaw=entryYaw,bank=bank,
+                pitchOffset=math.rad(p.pitch)-entryPitch,
+                yawOffset=math.atan2(math.sin(p.h-entryYaw),math.cos(p.h-entryYaw)),
+                speed=math.clamp(speed,55,135),last=z,report=0}
             self.upper=u
             api.log(string.format("VIMil | upper flight engaged z %.1f",z))
         end
@@ -223,18 +229,23 @@ function J.new(w,api,notify)
         local roll=math.clamp(axis("LX")+key("D")-key("A")+key("RIGHT")-key("LEFT"),-1,1)
         local nose=math.clamp(-axis("LY")+key("DOWN")-key("UP"),-1,1)
         local throttle=math.clamp(axis("RT")-axis("LT")+key("W")-key("S"),-1,1)
-        u.bank+=(roll*1.18-u.bank)*(1-math.exp(-dt*4))
-        u.yaw-=math.sin(u.bank)*dt*0.93
+        u.bank+=math.clamp((roll*1.18-u.bank)*(1-math.exp(-dt*4)),-dt*2,dt*2)
+        -- Scale the turn rate down at high true airspeed.
+        local authority=math.clamp(260/math.max(1,speed),0.48,1)
+        u.yaw-=math.sin(u.bank)*dt*0.93*authority
         local ceiling=6250
         local climbRoom=math.clamp((ceiling-z)/850,0,1)
         local maxPitch=math.asin(math.clamp(climbRoom*1.3,0,1))
-        u.pitch=math.clamp(u.pitch+nose*dt*1.05,-1.48,math.min(1.48,maxPitch))
+        u.pitch=math.clamp(u.pitch+nose*dt*1.05*authority,-1.48,math.min(1.48,maxPitch))
         if z>ceiling then u.pitch=math.min(u.pitch,-math.min(0.15,(z-ceiling)/500)) end
         u.speed=math.clamp(u.speed+dt*throttle*42,48,135)
         local cruise=if self.power then self.power.speed else u.speed
         local x,y,v=vector(u.yaw,u.pitch,cruise)
         call("ENTITY::SET_ENTITY_ANGULAR_VELOCITY","h,v3->",h,0,0,0)
-        call("ENTITY::SET_ENTITY_ROTATION","h,v3,i32,b->",h,u.pitch,u.bank,u.yaw,2,true)
+        local limit=math.rad(23)*dt
+        u.pitchOffset-=math.clamp(u.pitchOffset,-limit,limit)
+        u.yawOffset-=math.clamp(u.yawOffset,-limit,limit)
+        call("ENTITY::SET_ENTITY_ROTATION","h,v3,i32,b->",h,u.pitch+u.pitchOffset,u.bank,u.yaw+u.yawOffset,2,true)
         call("ENTITY::SET_ENTITY_VELOCITY","h,v3->",h,x,y,v)
         u.report-=dt
         if u.report<=0 then
@@ -269,11 +280,15 @@ function J.new(w,api,notify)
             return false
         end
         local idle=(not a or self.blockA) and (not rb or self.blockRB) and not self.power and not self.stall
-        local high=w.pos and w.pos.z>(if self.upper then 1250 else 1450) and not w.autopilot.plane
+        -- Keep the same steering controller through boost and coast rather
+        -- than handing a supersonic jet back to normal physics mid-turn.
+        local high=w.pos and not w.autopilot.plane and
+            (w.pos.z>(if self.upper then 1250 else 1450) or
+             (self.power and self.power.speed>(if self.upper then 150 else 185)))
         if not high then self.upper=nil end
         if idle and not high then return false end
         if call("VEHICLE::GET_DRIVER_OF_VEHICLE","h->h",h)~=w.me
-            or (not high and not call("ENTITY::IS_ENTITY_IN_AIR","h->b",h)) then
+            or (not (high and w.pos.z>1250) and not call("ENTITY::IS_ENTITY_IN_AIR","h->b",h)) then
             clean(h)
             return false
         end
@@ -287,7 +302,7 @@ function J.new(w,api,notify)
         end
         local agl=call("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND","h,b->f32",h,true)
         local p=api.position(h)
-        if high and p and (not agl or agl<100) then agl=p.z end
+        if high and p and p.z>1250 and (not agl or agl<100) then agl=p.z end
         if not p or not agl or agl<35 then
             if self.stall or self.power then notify("Low altitude / Manual flight") end
             clean(h)
@@ -337,7 +352,7 @@ function J.new(w,api,notify)
         end
         local brake=(input.pad_axis("LT") or 0)>0.25 or input.pad_is_down("LT")
         local boosted=self.power and thrust(dt,h,p,a and not self.blockA,speed,brake)
-        if high then upperFlight(h,p,input,speed,dt) end
+        if high and (p.z>1250 or self.power) then upperFlight(h,p,input,speed,dt) end
         return boosted==true and not self.power.cool
     end
     return self
