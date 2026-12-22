@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.4.1 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.4.3 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -61,7 +61,7 @@ Each specialty has five tiers at 0, 120, 400, 900 and 1,600 specialty XP. The Me
 
 In a fixed-wing aircraft, push the left stick hard left or right, let it return to center, then flick it in the same direction within 0.34 seconds. This performs a barrel roll in that direction. Hold **LB** on the second flick for a climbing double corkscrew. Holding the stick out, changing direction without centering or a partial release cannot trigger a roll.
 
-Fly at least 30 m/s and allow 55 m above the ground for a roll or 100 m for the corkscrew. Both maneuvers finish wings level. The terminal blocks gesture input. Use the autopilot toggle to interrupt a maneuver.
+Fly at least 30 m/s and allow 55 m above the ground for a roll or 100 m for the corkscrew. Both maneuvers return to the pitch, bank and heading you had at the start. The camera follows your position while keeping the viewing angle, tilt, offset and field of view captured at the second flick. It blends back to the normal flight camera afterward. The terminal blocks gesture input. Use the autopilot toggle to interrupt a maneuver.
 
 ### Fixed-wing autopilot
 
@@ -77,7 +77,7 @@ VIMil verifies both pilot seats. The left and right jets trail your movements by
 
 **Support fire** follows your attack on a detected entity. The pilots check the target, separation and firing path before issuing a burst. They hold fire if a friendly is too close to the target or between them and it. VIMil requests protection for the three aircraft and their occupants against damage from the player’s relationship group. This can include other NPCs in that group. Aircraft collisions are enabled once each pilot takes position. No blanket aircraft invincibility is applied.
 
-**Service → Jet escort** toggles the escort for this session. Toggle off and back on to retry in the air. The runner log reports **piloted escorts 2/2**, damage filter status, support orders, formation error, height and breakaway events.
+**Service → Jet escort** toggles the escort for this session. Toggle off and back on to retry in the air. The runner log reports **piloted escorts 2/2**, damage filter status, support orders, formation error, altitude, measured travel speeds and breakaway events. The travel values are listed in lead, left and right order.
 
 ### Refuel an aircraft
 

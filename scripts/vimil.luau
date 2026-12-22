@@ -344,6 +344,7 @@ local function tick(dt)
     ctx.clock+=dt
     if ctx.expires and ctx.clock>=ctx.expires then ctx.notice=nil end
     if not vise.native.available() or not w:sample() or w.dead then
+        if w.autopilot.camera then w.autopilot:stop() end
         if vise.native.available() then access:clear() end
         ctx.ready=false
         readyTime=0
@@ -369,7 +370,7 @@ local function tick(dt)
             UI.hud(function() if not UI.busy() then Render.hud(UI,ctx) end end)
             ctx.registered=true
         end
-        notify("VIMil 0.4.1 ready   /   F6 or LB + Y")
+        notify("VIMil 0.4.3 ready   /   F6 or LB + Y")
     end
     if vise.input.just_pressed("F6") or chord("Y") then
         if ctx.open then UI.unfocus(panel) else open() end
@@ -413,5 +414,5 @@ vise.events.on("vise.mods.restore_all",function()
     if ctx.duty then standDown(true) elseif vise.native.available() then w:cleanup() end
 end)
 vise.on_unload(function(reason)
-    if reason~="shutdown" and vise.native.available() then access:clear() w:cleanup() end
+    if reason~="shutdown" and vise.native.available() then w.autopilot:stop() access:clear() w:cleanup() end
 end)

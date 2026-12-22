@@ -3,12 +3,33 @@ local w={me="me",riding="plane"}
 local p={x=0,y=0,z=180,h=0}
 local air,obstacle,pin,broken=false,false,nil,false
 local vx,vy,vz,roll,commands=0,0,0,0,0
+local initialPitch,initialBank,initialYaw=0,1,0
+local finalPitch,finalYaw=0,0
+local cameras,views=0,0
 local function native(n,sig,h,...)
+    if n=="CAMERA::GET_FINAL_RENDERED_CAM_COORD" then return p.x+1,p.y-3,p.z+2 end
+    if n=="CAMERA::GET_FINAL_RENDERED_CAM_ROT" then return -0.1,0.4,1.1 end
+    if n=="CAMERA::GET_FINAL_RENDERED_CAM_FOV" then return 24 end
+    if n=="CAMERA::CREATE_CAMERA_WITH_PARAMS" then
+        local x,y,z,a,b,c,f=...
+        assert(x==p.x+1 and y==p.y-3 and z==p.z+2 and a==-0.1 and b==0.4 and c==1.1 and f==24)
+        cameras+=1 return 10
+    end
+    if n=="CAMERA::SET_CAM_COORD" then
+        local x,y,z=...
+        assert(x==p.x+1 and y==p.y-3 and z==p.z+2)
+    end
+    if n=="CAMERA::SET_CAM_ROT" then
+        local a,b,c=...
+        assert(a==-0.1 and b==0.4 and c==1.1)
+        views+=1
+    end
+    if n=="CAMERA::DESTROY_CAM" then cameras-=1 end
     if n=="VEHICLE::GET_DRIVER_OF_VEHICLE" then return "me" end
     if n=="ENTITY::IS_ENTITY_IN_AIR" then return air end
     if n=="ENTITY::GET_ENTITY_MODEL" then return "0x6C0088BE0B1440A1" end
     if n=="ENTITY::GET_ENTITY_SPEED" then return 80 end
-    if n=="ENTITY::GET_ENTITY_ROTATION" then return 0,1,0 end
+    if n=="ENTITY::GET_ENTITY_ROTATION" then return initialPitch,initialBank,initialYaw end
     if n=="ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND" then return p.z end
     if n=="MAP::IS_WAYPOINT_ACTIVE" then return pin~=nil end
     if n=="MAP::_GET_WAYPOINT_COORDS" then return pin.x,pin.y,0 end
@@ -17,7 +38,7 @@ local function native(n,sig,h,...)
         buffer.writei32((...),0,if obstacle then 1 else 0)
         return 2
     end
-    if n=="ENTITY::SET_ENTITY_ROTATION" then local _,r=... roll=r end
+    if n=="ENTITY::SET_ENTITY_ROTATION" then finalPitch,roll,finalYaw=... end
     if n=="ENTITY::SET_ENTITY_VELOCITY" then
         vx,vy,vz=...
         commands+=1
@@ -86,15 +107,33 @@ air=true p.z=150
 stick(0) stick(1) stick(0) stick(1)
 assert(a.roll and a.roll.side==1)
 for i=1,80 do stick(1) end
-assert(not a.roll and math.abs(roll-2*math.pi)<0.01 and math.abs(vz)<0.01)
+assert(not a.roll and math.abs(roll-initialBank-2*math.pi)<0.01 and math.abs(vz)<0.01)
 stick(0) stick(-1) stick(0,true) stick(-1)
 assert(not a.roll)
 double=true
 stick(0) stick(-1) stick(0) stick(-1)
 assert(a.roll and a.roll.turns==2 and a.roll.side==-1)
 for i=1,100 do stick(0) end
-assert(not a.roll and math.abs(roll+4*math.pi)<0.01)
+assert(not a.roll and math.abs(roll-initialBank+4*math.pi)<0.01)
 p.z=15
 stick(0) stick(-1) stick(0) stick(-1)
 assert(not a.roll)
 print("PASS: left and right rolls, centre reset, long hold, diagonal, timeout, menu, altitude and double corkscrew")
+
+p.z=340
+double=false
+for _,pitch in {0.57,-0.4,1.3,-1.35} do
+    initialPitch,initialBank,initialYaw=pitch,-0.62,2.8
+    stick(0) stick(1) stick(0) stick(1)
+    assert(cameras==1)
+    for _=1,60 do p.x+=1 stick(0) end
+    assert(cameras==1 and not a.roll)
+    for _=1,60 do stick(0) end
+    assert(cameras==0 and math.abs(finalPitch-pitch)<0.001 and math.abs(finalYaw-initialYaw)<0.001)
+    assert(math.abs(roll-initialBank-2*math.pi)<0.001 and math.abs(vz-80*math.sin(pitch))<0.01)
+end
+stick(0) stick(-1) stick(0) stick(-1)
+assert(cameras==1)
+stick(0,true)
+assert(not a.roll and cameras==0 and views>300)
+print("PASS: preserved camera origin, tilt, FOV and cleanup, roll preserves climb, dive, bank and heading")

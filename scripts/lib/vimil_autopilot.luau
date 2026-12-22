@@ -56,10 +56,56 @@ function A.new(w,call,position,notify)
         if call("SHAPETEST::GET_SHAPE_TEST_RESULT","i32,buf,buf,buf,buf,b->i32",ray,hit,point,normal,obj,false)~=2 then return nil end
         return buffer.readi32(hit,0)~=0
     end
+    -- Capture exactly what the player sees, including a custom look direction,
+    -- zoom and bank. Translate with the jet without rotating with its fuselage.
+    local function restoreCamera(blend)
+        local c=self.camera
+        if not c then return end
+        if blend then
+            if not c.remaining then
+                c.remaining=1.85
+                call("CAMERA::RENDER_SCRIPT_CAMS","b,b,i32,b,b,i32->",false,true,1750,true,false,0)
+            end
+            return
+        end
+        self.camera=nil
+        if not c.remaining or c.remaining>0 then
+            call("CAMERA::RENDER_SCRIPT_CAMS","b,b,i32,b,b,i32->",false,false,0,true,false,0)
+        end
+        call("CAMERA::SET_CAM_ACTIVE","i32,b->",c.id,false)
+        call("CAMERA::DESTROY_CAM","i32,b->",c.id,false)
+    end
+    local function lockView(p)
+        if not self.camera and call("CAMERA::IS_GAMEPLAY_CAM_RENDERING","->b")==false then return end
+        local x,y,z=call("CAMERA::GET_FINAL_RENDERED_CAM_COORD","->v3")
+        local pitch,bank,yaw=call("CAMERA::GET_FINAL_RENDERED_CAM_ROT","i32->v3",2)
+        local fov=call("CAMERA::GET_FINAL_RENDERED_CAM_FOV","->f32")
+        if not x or not pitch or not bank or not yaw or not fov or fov<=0 then return end
+        restoreCamera(false)
+        local id=call("CAMERA::CREATE_CAMERA_WITH_PARAMS","u32,v3,v3,f32,b,i32->i32",
+            0x19286A9,x,y,z,pitch,bank,yaw,fov,true,2)
+        if type(id)~="number" or id<=0 then return end
+        self.camera={id=id,x=x-p.x,y=y-p.y,z=z-p.z,pitch=pitch,bank=bank,yaw=yaw}
+        call("CAMERA::SET_CAM_ACTIVE","i32,b->",id,true)
+        call("CAMERA::RENDER_SCRIPT_CAMS","b,b,i32,b,b,i32->",true,false,0,true,false,0)
+    end
+    local function trackView(h,dt)
+        local c=self.camera
+        if not c then return end
+        local p=position(h)
+        if not p then restoreCamera(false) return end
+        if c.remaining then
+            c.remaining-=dt
+            if c.remaining<=0 then restoreCamera(false) return end
+        end
+        call("CAMERA::SET_CAM_COORD","i32,v3,b->",c.id,p.x+c.x,p.y+c.y,p.z+c.z,false)
+        call("CAMERA::SET_CAM_ROT","i32,v3,i32,b->",c.id,c.pitch,c.bank,c.yaw,2,false)
+    end
     function self:rollTick(dt,input,busy,toggle)
         local h=w.riding
         local axis=input.pad_axis
         if not h or h~=self.rollHandle or busy or toggle or not axis then
+            restoreCamera(false)
             self.gesture,self.roll,self.rollHandle=nil,nil,h
             if not h or busy or toggle or not axis then return end
         end
@@ -69,9 +115,11 @@ function A.new(w,call,position,notify)
             self.rollableHandle=h
         end
         if not self.rollable then return end
+        if self.camera and not self.roll then trackView(h,dt) end
         local x,y=axis("LX") or 0,axis("LY") or 0
         if not self.roll and not self.gesture and x*x+y*y>0.23^2 then return end
         if not call("ENTITY::IS_ENTITY_IN_AIR","h->b",h) or call("VEHICLE::GET_DRIVER_OF_VEHICLE","h->h",h)~=w.me then
+            restoreCamera(false)
             self.roll,self.gesture=nil,nil
             return
         end
@@ -83,35 +131,40 @@ function A.new(w,call,position,notify)
             local p=position(h)
             local speed=call("ENTITY::GET_ENTITY_SPEED","h->f32",h) or 0
             local agl=call("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND","h,b->f32",h,true)
-            local pitch,bank=call("ENTITY::GET_ENTITY_ROTATION","h,i32->v3",h,2)
+            local pitch,bank,heading=call("ENTITY::GET_ENTITY_ROTATION","h,i32->v3",h,2)
             local double=input.pad_is_down("LB")
             if not p or not bank or speed<30 or not agl or agl<(if double then 100 else 55) then
                 notify("Roll needs more altitude or speed")
                 return
             end
-            self:stop()
-            self.roll={side=side,heading=p.h,bank=bank,pitch=pitch,speed=speed,
+            if self.plane then self:stop() end
+            self.roll={side=side,heading=heading or p.h,bank=bank,pitch=pitch,speed=speed,
                 elapsed=0,duration=if double then 3.15 else 1.95,turns=if double then 2 else 1}
+            lockView(p)
             notify((if double then "Climbing corkscrew" else "Barrel roll")..(if side==1 then " / right" else " / left"))
         end
         local r=self.roll
         local agl=call("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND","h,b->f32",h,true)
-        if not agl or agl<25 then self.roll=nil return end
+        if not agl or agl<25 then restoreCamera(true) self.roll=nil return end
+        trackView(h,dt)
         r.elapsed+=dt
         local u=math.min(r.elapsed/r.duration,1)
         local blend=u*u*(3-2*u)
         local phase=2*math.pi*r.turns*blend
         local arc=math.sin(math.pi*u)
+        -- Centre the arc on the incoming attitude. Both offsets vanish at
+        -- the exit, including during a climb, dive or existing bank.
         local yaw=r.heading-r.side*0.19*(1-math.cos(phase))*arc
-        local pitch=r.pitch*math.max(0,1-u*5)+0.24*math.sin(phase)*arc
+        local pitch=r.pitch+0.24*math.sin(phase)*arc
         if r.turns==2 then pitch+=0.18*arc end
-        local bank=r.bank*(1-blend)+r.side*phase
+        local bank=r.bank+r.side*phase
         local horizontal=r.speed*math.cos(pitch)
         call("ENTITY::SET_ENTITY_ROTATION","h,v3,i32,b->",h,pitch,bank,yaw,2,true)
         call("ENTITY::SET_ENTITY_VELOCITY","h,v3->",h,-math.sin(yaw)*horizontal,math.cos(yaw)*horizontal,r.speed*math.sin(pitch))
-        if u>=1 then self.roll=nil end
+        if u>=1 then restoreCamera(true) self.roll=nil end
     end
     function self:stop(message)
+        restoreCamera(false)
         self.roll,self.gesture=nil,nil
         if self.plane and message then notify(message) end
         self.plane,self.status,self.pin,self.orbit=nil,nil,nil,nil

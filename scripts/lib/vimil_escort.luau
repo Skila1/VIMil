@@ -151,21 +151,30 @@ function E.new(w,api,notify)
     end
     local function move(wing,at,x,y,z,dt)
         local h=wing.h
-        local actual=call("ENTITY::GET_ENTITY_SPEED","h->f32",h)
-        -- Some VISE aircraft sleep at streaming distance despite velocity commands.
-        -- Wake them and advance only by the missing movement, never a full slot jump.
-        if actual and actual<2 and (x*x+y*y+z*z)>25^2 then
-            wing.sleep=(wing.sleep or 0)+dt
-            if wing.sleep>0.15 then
-                if wing.sleep>0.9 then
-                    call("ENTITY::FREEZE_ENTITY_POSITION","h,b->",h,false)
-                    call("ENTITY::SET_ENTITY_DYNAMIC","h,b->",h,true)
-                    wing.sleep=0.2
-                end
-                local step=math.min(dt,0.06)
-                call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,at.x+x*step,at.y+y*step,at.z+z*step,true,true,true,0)
+        -- Measure displacement rather than the speed native, which can report
+        -- zero when a distant plane is actually moving. Add only lost travel.
+        if wing.raw then
+            local travel=api.distance(wing.raw,at)
+            wing.travel=(wing.travel or 0)+travel
+            wing.sampleTime=(wing.sampleTime or 0)+dt
+            if wing.sampleTime>=0.6 then
+                wing.measured=wing.travel/wing.sampleTime
+                wing.sampleTime,wing.travel=0,0
             end
-        else wing.sleep=0 end
+        end
+        wing.raw=at
+        local prev=wing.expected
+        if prev and (not self.last or self.depart or api.distance(at,self.last.p)>65) then
+            local dx,dy,dz=prev.x-at.x,prev.y-at.y,prev.z-at.z
+            local miss=math.sqrt(dx*dx+dy*dy+dz*dz)
+            if miss>0.25 and miss<14 and dx*prev.vx+dy*prev.vy+dz*prev.vz>0 then
+                local fraction=math.min(1,math.min(0.06,dt)*150/miss)
+                at={x=at.x+dx*fraction,y=at.y+dy*fraction,z=at.z+dz*fraction}
+                call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,at.x,at.y,at.z,true,true,true,0)
+            end
+        end
+        local step=math.min(dt,0.06)
+        wing.expected={x=at.x+x*step,y=at.y+y*step,z=at.z+z*step,vx=x,vy=y,vz=z}
         call("ENTITY::SET_ENTITY_VELOCITY","h,v3->",h,x,y,z)
     end
     local function guide(wing,dt,target,vx,vy,vz,speed,pitch,bank,yaw,p)
@@ -198,6 +207,7 @@ function E.new(w,api,notify)
             if recover then log("VIMil | distant escort rejoined "..wing.side) end
             call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,target.x,target.y,target.z,true,true,true,0)
             at=target
+            wing.expected,wing.raw=nil,nil
             gap=0
         end
         if not wing.joined then
@@ -443,9 +453,9 @@ function E.new(w,api,notify)
         self.report-=dt
         if count==2 and self.report<=0 then
             self.report=5
-            local left=call("ENTITY::GET_ENTITY_SPEED","h->f32",self.wings[1].h) or 0
-            local right=call("ENTITY::GET_ENTITY_SPEED","h->f32",self.wings[2].h) or 0
-            log(string.format("VIMil | formation error left %.1fm right %.1fm, height %.1fm, speeds %.0f/%.0f/%.0f",self.wings[1].gap,self.wings[2].gap,agl or -1,speed,left,right))
+            local left=self.wings[1].measured or 0
+            local right=self.wings[2].measured or 0
+            log(string.format("VIMil | formation error left %.1fm right %.1fm, height %.1fm, travel m/s %.0f/%.0f/%.0f",self.wings[1].gap,self.wings[2].gap,agl or -1,speed,left,right))
         end
     end
     return self
