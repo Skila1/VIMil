@@ -4,7 +4,14 @@ local Nav=require("world_nav")
 local Vehicles=require("vehicle_helpers")
 local NPC=require("npc_director")
 local W={}
+local military=0xAD7B8C13
+local player=0x6F0783F5
 local models={
+    ["0xD69B14668E2B5676"]="Coast Guard", -- vise-validate: model-hash
+    ["0x7836282484C64B0B"]="Coast Guard", -- vise-validate: model-hash
+    ["0xEE7356B24682FB94"]="Coast Guard", -- vise-validate: model-hash
+    ["0x9840711075AE2DD8"]="Coast Guard", -- vise-validate: model-hash
+    ["0xE4FC08F0EA154ED0"]="Coast Guard", -- vise-validate: model-hash
     ["0x3FDCA8BFD9F800AE"]="Security detail", -- vise-validate: model-hash
     ["0x4A7B7AF98F05BE42"]="Base personnel", -- vise-validate: model-hash
     ["0x6CDD53B4F85A54FC"]="Flight crew", -- vise-validate: model-hash
@@ -149,10 +156,24 @@ function W.new(s,t,record,notify,save)
         call("VEHICLE::SET_VEHICLE_ENGINE_ON","h,b,b,b->",a.h,false,true,false)
         notify("Shutdown requested. Exit to begin service.")
     end
+    -- VISE exposes a ped-pair getter but no group-pair getter. Sample the
+    -- first actual military/player pair before changing either affiliation.
+    local baseline=nil
+    local function alliance(h,source,target)
+        if baseline~=nil or source~=military or target~=player then return end
+        local old=call("PED::GET_RELATIONSHIP_BETWEEN_PEDS","h,h->i32",h,self.me)
+        if type(old)~="number" or old<0 or old>5 then return end
+        if H.set_relationship_between_groups(1,military,player) then
+            baseline=old
+            self.refresh=3
+            vise.log("VIMil | global MILITARY to PLAYER respect requested, prior "..old)
+        end
+    end
     local function friendly(h,role,owned)
         if h==self.me or self.people[h] or not valid(h) then return end
         local original=call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)
         local group=call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",self.me)
+        alliance(h,original,group)
         if original and group and original~=group then
             call("PED::SET_PED_RELATIONSHIP_GROUP_HASH","h,u32->",h,group)
         end
@@ -219,7 +240,7 @@ function W.new(s,t,record,notify,save)
         notify(a.role.." / "..title..", acknowledged: "..mode)
     end
     local nearby=buffer.create(8)
-    local function stationGuards(p)
+    local function militaryPersonnel(p)
         if not vise.memory or not vise.memory.read then return end
         buffer.fill(nearby,0,0)
         call("PED::GET_PED_NEARBY_PEDS","h,buf,i32->",self.me,nearby,-1)
@@ -235,22 +256,31 @@ function W.new(s,t,record,notify,save)
             if not valid(h) or call("ENTITY::GET_ENTITY_TYPE","h->u32",h)~=1 then continue end
             local m=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)
             local role=if type(m)=="string" then models["0x"..m:sub(3):upper()] else nil
+            if not role and call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)==military then
+                role="Military personnel"
+            end
             if not role then continue end
             local at=position(h)
-            if at and t.distance(p,at)<82 and not call("PED::IS_PED_DEAD_OR_DYING","h,b->b",h,true) then
+            if at and t.distance(p,at)<250 and not call("PED::IS_PED_DEAD_OR_DYING","h,b->b",h,true) then
                 friendly(h,role,false)
             end
         end
+        return true
     end
-    function self:personnel(dt,station,duty)
+    function self:personnel(dt)
         self.scan-=dt
         self.radio-=dt
         if self.scan>0 then return end
-        self.scan=if station then 0.4 else 0.65
+        self.scan=0.4
+        if baseline~=nil then
+            self.refresh-=self.scan
+            if self.refresh<=0 then
+                H.set_relationship_between_groups(1,military,player)
+                self.refresh=3
+            end
+        end
         local p=self.pos
-        if station then
-            stationGuards(p)
-        elseif duty and not self.riding then
+        if not militaryPersonnel(p) then
             for i=1,6 do
                 local dx,dy=math.sin(i*math.pi/3)*4,math.cos(i*math.pi/3)*4
                 buffer.fill(pedBuf,0,0)
@@ -270,12 +300,12 @@ function W.new(s,t,record,notify,save)
         for h,a in self.people do
             local at=position(h)
             local distance=if at then t.distance(p,at) else math.huge
-            if not at or call("PED::IS_PED_DEAD_OR_DYING","h,b->b",h,true) or ((distance>(if station then 95 else 65) or (not duty and not station)) and not a.owned) then
+            if not at or call("PED::IS_PED_DEAD_OR_DYING","h,b->b",h,true) or (distance>300 and not a.owned) then
                 restore(h,a)
                 self.people[h]=nil
                 if h==self.buddy then self.buddy=nil end
             else
-                if station and not a.owned then
+                do
                     total+=1
                     if a.group and call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)~=a.group then
                         call("PED::SET_PED_RELATIONSHIP_GROUP_HASH","h,u32->",h,a.group)
@@ -295,8 +325,6 @@ function W.new(s,t,record,notify,save)
                         end
                     end
                     if a.retry then a.retry-=self.scan end
-                elseif a.blocked then
-                    standDownGuard(h,a)
                 end
                 if distance<best then self.near=h best=distance end
                 if a.order then a.seconds=(a.seconds or 0)+self.scan end
@@ -310,7 +338,7 @@ function W.new(s,t,record,notify,save)
         self.reportDelay=(self.reportDelay or 0)-self.scan
         if (self.guardCount~=total or self.threats~=hostile) and (self.reportDelay<=0 or hostile==0) then
             self.reportDelay=2
-            if station or self.guardCount then vise.log("VIMil | checkpoint personnel "..total.." targeting player "..hostile) end
+            vise.log("VIMil | global personnel "..total.." targeting player "..hostile)
             self.guardCount,self.threats=total,hostile
         end
         if self.near and self.radio<=0 then
@@ -351,7 +379,12 @@ function W.new(s,t,record,notify,save)
     function self:repair()
         return self.asset and Vehicles.repair(self.asset.h,true,false)
     end
-    function self:cleanup()
+    function self:cleanup(keepAlliance)
+        if not keepAlliance and baseline~=nil then
+            H.set_relationship_between_groups(baseline,military,player)
+            baseline=nil
+        end
+        self.scan=0
         self:release()
         for h,a in self.people do restore(h,a) end
         table.clear(self.people)

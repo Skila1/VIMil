@@ -10,6 +10,8 @@ local scenery,lookups=true,0
 local door,locked,angle,rays=false,true,0,0
 local car={}
 local assigned=false
+local relation=5
+local militaryModel=true
 local guard="guard-handle0001"
 local blocked,hostile=false,true
 local released=false
@@ -19,7 +21,8 @@ local function native(n,sig,h,...)
     if n=="PED::GET_PED_NEARBY_PEDS" then buffer.writeu32((...),0,70000) return end
     if h==guard then
         if n=="ENTITY::GET_ENTITY_TYPE" then return 1 end
-        if n=="ENTITY::GET_ENTITY_MODEL" then return "0x3FDCA8BFD9F800AE" end
+        if n=="ENTITY::GET_ENTITY_MODEL" then return if militaryModel then "0x3FDCA8BFD9F800AE" else "0x1" end
+        if n=="PED::GET_RELATIONSHIP_BETWEEN_PEDS" then return relation end
         if n=="PED::IS_PED_IN_COMBAT" then return hostile end
         if n=="PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS" then blocked=(...) end
         if n=="TASK::CLEAR_PED_TASKS_IMMEDIATELY" then hostile=false end
@@ -55,8 +58,8 @@ local function native(n,sig,h,...)
     if n=="ENTITY::GET_ENTITY_MODEL" then return car.model end
     if n=="VEHICLE::GET_DRIVER_OF_VEHICLE" then return if driving then "me" else nil end
     if n=="ENTITY::GET_ENTITY_SPEED" then return 0 end
-    if n=="PED::GET_PED_RELATIONSHIP_GROUP_HASH" then return if h=="me" or assigned then 10 else 20 end
-    if n=="PED::SET_PED_RELATIONSHIP_GROUP_HASH" then assigned=(...)==10 end
+    if n=="PED::GET_PED_RELATIONSHIP_GROUP_HASH" then return if h=="me" or assigned then 1862763509 elseif h==guard then 2910555155 else 20 end
+    if n=="PED::SET_PED_RELATIONSHIP_GROUP_HASH" then assigned=(...)==1862763509 end
     if n=="VEHICLE::SET_VEHICLE_ENGINE_ON" then motor=(...) end
     return nil
 end
@@ -80,7 +83,10 @@ function ui.tick(dt)
         if focus:update(dt) then focus:draw(true) else ui.unfocus(focus) end
     end
 end
-local modules={ui_kit=ui,vise_helpers={entity_exists=function(h) return h==guard or h=="me" or h=="vehicle-handle01" or h=="buddy" end,
+local modules={ui_kit=ui,vise_helpers={set_relationship_between_groups=function(v,src,dst)
+        assert(src==2910555155 and dst==1862763509)
+        relation=v return true
+    end,entity_exists=function(h) return h==guard or h=="me" or h=="vehicle-handle01" or h=="buddy" end,
     player_ped=function() return "me" end,entity_coords=function(h)
         local p=if h=="vehicle-handle01" then car else here
         return true,p.x,p.y,p.z
@@ -185,5 +191,15 @@ waitFor(2)
 assert(w.riding and not ctx.duty and w.people[guard] and assigned and blocked and not hostile)
 here={x=0,y=0,z=1,h=0}
 waitFor(2)
-assert(not w.people[guard] and not assigned and not blocked)
+assert(relation==1 and w.people[guard] and assigned and blocked)
+restore()
+assert(not w.people[guard] and not assigned and not blocked and relation==5)
+driving=false
+militaryModel=false
+hostile=true
+waitFor(2)
+assert(not ctx.duty and not w.riding and w.people[guard] and blocked and not hostile and relation==1)
+restore()
+assert(relation==5 and not blocked and not assigned)
+print("PASS: worldwide recognition by military group off duty, in vehicles and on foot, alliance restoration")
 print("PASS: east checkpoint off-duty arrival by vehicle, hostile guard stand-down and departure cleanup")

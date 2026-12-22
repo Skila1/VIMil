@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.2.3 targets game build 1.0.2.3 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.2.4 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -43,7 +43,7 @@ HQ is fixed at the station point (-7177.9, -6867.5, 4.1) from the VISE world POI
 
 Approach facing the door or gate with the terminal closed. VIMil checks the object ahead within 5 m on foot or 20 m in a vehicle. It requests an unlock and opening for approved access, or closure and locking for restricted access. It attempts to restore the previous state when you move 28 m away, end duty or unload the mod.
 
-Five station points come from the game catalog. The east checkpoint was measured in-game at (-6533.4, -6552.6, 3.5). Supported military guards recognize arrivals on foot and in vehicles before check-in. VIMil temporarily interrupts combat against the player and restores guard affiliations on departure. The sector names, boundaries and clearance levels are gameplay choices. Physical doors have not been surveyed in-game. Detection requires a streamed object registered as a door. Scenery, scripted barriers and entrances outside the estimated perimeter may not respond. The mod logs the first encounter with each detected door in `vise.log` under `VIMil | Mile Zero`. Entries in `A.doors` in `vimil_station.luau` can assign a surveyed ID to a specific sector.
+Five station points come from the game catalog. The east checkpoint was measured in-game at (-6533.4, -6552.6, 3.5). Guard recognition works beyond the base. The sector names, boundaries and clearance levels are gameplay choices. Physical doors have not been surveyed in-game. Detection requires a streamed object registered as a door. Scenery, scripted barriers and entrances outside the estimated perimeter may not respond. The mod logs the first encounter with each detected door in `vise.log` under `VIMil | Mile Zero`. Entries in `A.doors` in `vimil_station.luau` can assign a surveyed ID to a specific sector.
 
 ## Careers and fleet
 
@@ -55,7 +55,7 @@ Each specialty has five tiers at 0, 120, 400, 900 and 1,600 specialty XP. The Me
 | Engineer | Motor pool service, flight line refueling, recovery run | Brigade |
 | Pilot | Flight check, practice flight, air cargo, rescue hover, jet navigation | Airmule, Cargobob, P-996 LAZER |
 
-**Personnel** lets you muster a teammate at HQ. Request a briefing, have them follow on foot, hold position, patrol or dismiss them. While on duty, supported nearby Navy and Coast Guard personnel recognize your rank. Local orders unlock at Corporal. Commissioned greetings begin at Lieutenant.
+**Personnel** lets you muster a teammate at HQ. Request a briefing, have them follow on foot, hold position, patrol or dismiss them. Military recognition runs worldwide, including off duty and in vehicles. On first contact with the military faction, VIMil samples its attitude toward the player and requests Respect across the faction. It also monitors nearby military, Navy and Coast Guard NPCs for scripted combat against you. Local affiliations are restored as you leave. The faction setting is restored on mod reset or unload. This does not grant access to restricted doors or disable civilian and police reactions. Local orders unlock at Corporal. Commissioned greetings begin at Lieutenant.
 
 ### Refuel an aircraft
 
