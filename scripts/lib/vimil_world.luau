@@ -42,7 +42,9 @@ local function same(h,hash)
     return type(m)=="string" and string.lower(m)==string.lower(hash)
 end
 local function find(p,v)
-    for _,flags in {70,0,127,-1} do
+    -- The game can fault if asked for an unloaded model.
+    if not call("STREAMING::HAS_MODEL_LOADED","u64->b",v.model) then return nil end
+    for _,flags in {70,0,127,-1,16384} do
         local h=call("VEHICLE::GET_CLOSEST_VEHICLE","v3,f32,u64,i32->h",p.x,p.y,p.z,12,v.model,flags)
         if same(h,v.model) then return h end
     end
@@ -54,6 +56,28 @@ end
 function W.new(s,t,record,notify,save)
     local self={nav=Nav.BlipTracker.new(),cast=NPC.Director.new(),people={},scan=0,radio=0}
     local pedBuf=buffer.create(16)
+    local vehicleList=buffer.create(8)
+    local function findWing(p,v)
+        local direct=find(p,v)
+        if direct or not vise.memory then return direct end
+        -- Plane classes can be excluded from the closest-vehicle filter.
+        buffer.fill(vehicleList,0,0)
+        call("PED::GET_PED_NEARBY_VEHICLES","h,buf->",self.me,vehicleList)
+        local addr=buffer.readu32(vehicleList,0)+buffer.readu32(vehicleList,4)*4294967296
+        if addr<65536 then return nil end
+        local data=vise.memory.read(addr,1024) or vise.memory.read(addr,256)
+        if not data then return nil end
+        for i=0,buffer.len(data)-16,8 do
+            local h=buffer.readstring(data,i,16)
+            if h~=self.riding and vise.native.handle_valid(h) and same(h,v.model) then
+                local at=position(h)
+                if at and t.distance(at,p)<12 then return h end
+            end
+        end
+        return nil
+    end
+    self.escort=require("vimil_escort").new(self,{call=call,valid=valid,same=same,position=position,
+        occupied=occupied,find=findWing,distance=t.distance},notify)
     function self:sample()
         local h=H.player_ped()
         local p=position(h)
@@ -447,6 +471,7 @@ function W.new(s,t,record,notify,save)
         return self.asset and Vehicles.repair(self.asset.h,true,false)
     end
     function self:cleanup(keepAlliance)
+        if not keepAlliance then self.escort:clear() end
         if not keepAlliance and baseline~=nil then
             H.set_relationship_between_groups(baseline,military,player)
             baseline=nil

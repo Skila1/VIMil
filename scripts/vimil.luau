@@ -193,8 +193,7 @@ local function rows()
         for i,a in q[2] do add(a,tostring(i),q[1],function() answer(i) end) end
     elseif ctx.tab==1 then
         if not ctx.duty then
-            add("Report for duty","JOIN","Check in within 150 m of HQ. Select for GPS when away.",function()
-                if not w:atBase() then w:route(state.base) ctx.close=true notify("GPS set to Mile Zero Air Station.") return end
+            add("Report for duty","JOIN","Start your shift anywhere, on foot or in a vehicle.",function()
                 ctx.duty=true
                 save()
                 notify("On duty. "..(if state.cert.basic then "Choose Orders." else "Start Basic training in Academy."))
@@ -209,6 +208,11 @@ local function rows()
             end
             add("End duty","SAVE","End active orders, release issued assets and save progress.",standDown)
         end
+        add("Jet escort",if w.escort.enabled then "AUTO" else "OFF","Two LAZERs join on takeoff. Select to toggle the escort for this session.",function()
+            w.escort.enabled=not w.escort.enabled
+            if not w.escort.enabled then w.escort:clear() end
+            notify(if w.escort.enabled then "Automatic escort enabled" else "Escort dismissed")
+        end)
         for _,z in Station.zones do
             local label=if z.key=="hq" then "Mile Zero Air Station" else z.name
             local status=if z.key=="hq" then "GPS" elseif Station.allowed(z,S,state,ctx.duty) then "OPEN" else "LOCKED"
@@ -365,12 +369,13 @@ local function tick(dt)
             UI.hud(function() if not UI.busy() then Render.hud(UI,ctx) end end)
             ctx.registered=true
         end
-        notify("VIMil 0.3.0 ready   /   F6 or LB + Y")
+        notify("VIMil 0.3.1 ready   /   F6 or LB + Y")
     end
     if vise.input.just_pressed("F6") or chord("Y") then
         if ctx.open then UI.unfocus(panel) else open() end
     end
     local action=not UI.busy() and (vise.input.just_pressed("F5") or chord("X"))
+    w.escort:tick(dt)
     w:personnel(dt)
     access:tick(dt,ctx.duty,not UI.busy())
     if ctx.duty then runJob(dt,action) end
@@ -385,6 +390,7 @@ vise.on_tick(function(dt)
     if ctx.open then pcall(UI.unfocus,panel) end
     if errors>=3 then
         ctx.ready=false readyTime=0
+        pcall(w.escort.clear,w.escort)
         if ctx.duty then pcall(standDown) end
     end
 end)

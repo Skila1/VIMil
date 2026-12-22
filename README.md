@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.3.0 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.3.1 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -14,8 +14,8 @@ Use `-WhatIf` to preview changes. Run the installer again to update. It backs up
 
 ## First shift
 
-1. Wait for the ready message about ten seconds after gameplay begins. Open **Service** with F6 or LB + Y and select **Mile Zero Air Station** for GPS.
-2. Travel to the marker and select **Report for duty** within 150 m on dry ground. Selecting it farther away also routes you to the station. Old saves automatically switch HQ and retain service progress.
+1. Wait for the ready message about ten seconds after gameplay begins. Press F6 or LB + Y and select **Service → Report for duty** anywhere, including inside a vehicle.
+2. Select **Mile Zero Air Station** separately to set GPS when you want to visit HQ. Check-in leaves your current waypoint alone.
 3. Start **Basic training** in **Academy**. Follow the GPS blip to the generator trailer on the apron. Run through the gold markers in order around the oval. Green dots preview the next marker. This earns Private and unlocks the fleet.
 4. Pick a specialty under **Career**. Try **Perimeter watch** in **Orders** for a first assignment without a vehicle. The terminal shows what's missing for locked orders and your next promotion.
 5. Return to HQ between orders. End duty to release your issued vehicle and teammate. Your record persists across shifts, while active assignments and issued equipment are temporary.
@@ -55,6 +55,12 @@ Each specialty has five tiers at 0, 120, 400, 900 and 1,600 specialty XP. The Me
 | Pilot | Basic and advanced flight, air cargo, rescue hover, jet maneuvers | Airmule, Cargobob, P-996 LAZER |
 
 **Personnel** lets you muster a teammate at HQ. Request a briefing, have them follow on foot, hold position, patrol or dismiss them. Military recognition runs worldwide, including off duty and in vehicles. On first contact with the military faction, VIMil samples its attitude toward the player and requests Respect across the faction. It also monitors nearby military, Navy and Coast Guard NPCs for scripted combat against you. VIMil requests reduced alertness for military NPCs showing suspicion. Local affiliations are restored as you leave. The faction setting is restored on mod reset or unload. This does not grant access to restricted doors or disable civilian and police reactions. Local orders unlock at Corporal. Commissioned greetings begin at Lieutenant.
+
+### Automatic jet escort
+
+Take the pilot seat of a P-996 LAZER, Nimbus, Shamal, Bottcher 020 or Bottcher 015A and accelerate to 14 m/s (about 50 km/h). The takeoff roll triggers a pair of script-controlled LAZERs, one behind each wing. This works on or off duty, including in jets acquired outside VIMil. Speed is the trigger, so a fast taxi or a reload in flight can also start an escort.
+
+The escorts follow your heading and velocity with collision disabled. They depart after landing or leaving the controls. **Service → Jet escort** dismisses them and toggles automatic escort for this session. If delivery times out, stop and accelerate again. Check the runner log for **escort jets tracking 2/2** to verify both were acquired.
 
 ### Refuel an aircraft
 

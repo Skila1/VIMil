@@ -35,15 +35,15 @@ local function native(n,sig,h,...)
     end
     if n=="SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE" then
         rays+=1
-        local _,z=...
-        trackRay=if h> -7100 and h< -7020 then z else nil
+        local _,z,_,_,endZ=...
+        trackRay=if h> -7100 and h< -7020 and (endZ==1 or z>4) then z else nil
         return if door or trackRay then 1 else 0
     end
     if n=="SHAPETEST::GET_SHAPE_TEST_RESULT" then
         local hit,point,_,entity=...
         if trackRay then
             local block=fence and trackRay~=7
-            if block then fence=false end
+            if block and math.abs(trackRay-4.15)<0.01 then fence=false end
             buffer.writei32(hit,0,if trackRay==7 or block then 1 else 0)
             buffer.writef32(point,8,3.7)
             return 2
@@ -128,9 +128,11 @@ waitFor(11)
 press("F6")
 assert(ctx.open and focus)
 press("accept")
-assert(not ctx.duty and rays==0 and not ctx.open)
+assert(ctx.duty and rays==0 and ctx.open and not gps)
 assert(stored.base.x==-7177.9 and stored.credits==255)
-assert(gps[1]==-7177.9 and gps[2]==-6867.5 and gps[3]==4.1)
+press("accept")
+assert(not ctx.duty)
+press("back")
 local function allowed(i,duty) return Station.allowed(Station.zones[i],S,state,duty) end
 assert(allowed(1,false) and allowed(2,false) and not allowed(3,true))
 for _,zone in Station.zones do assert(Station.sector(zone)==zone) end
