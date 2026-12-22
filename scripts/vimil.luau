@@ -371,7 +371,7 @@ local function tick(dt)
             UI.hud(function() if not UI.busy() then Render.hud(UI,ctx) end end)
             ctx.registered=true
         end
-        notify("VIMil 0.5.7 ready   /   F6 or "..(if w.riding then "RB" else "LB").." + Y")
+        notify("VIMil 0.5.8 ready   /   F6 or "..(if w.riding then "RB" else "LB").." + Y")
     end
     if vise.input.just_pressed("F6") or chord("Y") then
         if ctx.open then UI.unfocus(panel) else open() end
@@ -391,6 +391,7 @@ local function tick(dt)
         w.autopilot:tick(dt,toggle,manual)
         w.autopilot:rollTick(dt,vise.input,UI.busy(),toggle)
     end
+    w.autopilot:chase(dt,vise.input,UI.busy())
     w.escort:tick(dt,UI.busy())
     w:personnel(dt)
     access:tick(dt,ctx.duty,not UI.busy())

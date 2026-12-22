@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.5.7 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.5.8 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -69,7 +69,7 @@ Fly at least 30 m/s and allow 55 m above the ground for a roll or 100 m for the 
 
 In normal jet flight above 35 m, hold **A** for 0.2 seconds to light the afterburner. Thrust builds over several seconds with a blue-white exhaust burst. Release A to coast. Speed drops by 14 m/s each second, about 39 seconds from full boost back to cruise. Hold LT to brake faster, or press A again to resume boosting. Rolls and RB controls remain available during the coast. Boost increases speed along the current velocity vector. It does not rotate the jet or steer toward its nose. The LAZER requests 676 m/s to allow for drag. A live test measured 656–657 m/s at full boost against a reference of 130 m/s. A running engine, fuel in the game tank and a nonempty VIMil reserve (where applicable) are required. The exhaust glow uses the measured nozzle depth with an aft offset. It is hidden when viewed from in front.
 
-Powered jets ease into stabilized manual flight at 1,450 m and hand back to normal physics below 1,250 m. Use the left stick to bank and pitch, RT to accelerate and LT to slow down. A gentle climb limit starts above 5,400 m and levels off at 6,250 m. This is a VIMil flight controller. The game engine's hard world boundary remains unverified.
+Boost and coast use stabilized steering above 185 m/s. The controller remains active down to 150 m/s to avoid abrupt switches. Powered jets also ease into stabilized manual flight at 1,450 m and hand back to normal physics below 1,250 m. Use the left stick to bank and pitch, RT to accelerate and LT to slow down. A gentle climb limit starts above 5,400 m and levels off at 6,250 m. Above 1,325 m a chase camera tracks the aircraft with right-stick look. Below 1,125 m the normal camera returns. A far-west warning beyond X −13,000 is advisory only. The game engine's hard world boundary remains unverified.
 
 With both pilot and jet weapons unselected and at least 90 m of clearance, hold **RB** for a third of a second. The jet keeps its incoming velocity as you rotate the nose. Pull the left stick back to pitch up, push forward to pitch down, or move sideways to yaw. Release RB and use **RT** for normal thrust or **A** for an afterburner launch along your new heading. Without either input, the jet automatically recovers after two seconds.
 

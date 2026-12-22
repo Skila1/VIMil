@@ -102,6 +102,7 @@ local input={pad_axis=function(k) return if k=="LX" then x else 0 end,pad_is_dow
 local function stick(v,busy)
     x=v
     a:rollTick(1/30,input,busy,false)
+    a:chase(1/30,input,busy)
 end
 air=true p.z=150
 stick(0) stick(1) stick(0) stick(1)
@@ -152,3 +153,25 @@ assert(not a.roll and math.abs(finalPitch-initialPitch)<0.001 and math.abs(roll-
 for i=1,60 do stick(1) end
 assert(not a.roll and cameras==0)
 print("PASS: hold A alone ignored, sustained 60 second roll, release restores entry angle without retrigger")
+
+local viewYaw,viewPitch,viewBank
+local function flycam(name,sig,h,...)
+    if name=="CAMERA::GET_FINAL_RENDERED_CAM_COORD" then return p.x,p.y-32,p.z+4 end
+    if name=="CAMERA::GET_FINAL_RENDERED_CAM_ROT" then return 0.25,-0.18,math.rad(123) end
+    if name=="CAMERA::CREATE_CAMERA_WITH_PARAMS" then cameras+=1 return 11 end
+    if name=="CAMERA::SET_CAM_ROT" then viewPitch,viewBank,viewYaw=... return end
+    if name=="CAMERA::SET_CAM_COORD" then return end
+    return native(name,sig,h,...)
+end
+w.jet={jet=true}
+p.z=3400 p.pitch=19.6 p.h=math.rad(90.2) w.pos=p
+local high=A.new(w,flycam,function() return p end,function() end)
+for i=1,45 do high:chase(1/30,input,false) end
+assert(high.camera and math.abs(viewYaw-p.h)<0.002 and math.abs(viewBank)<0.001)
+p.pitch=-78 p.h=math.rad(71)
+for i=1,45 do high:chase(1/30,input,false) end
+assert(math.abs(viewYaw-p.h)<0.002 and math.abs(viewPitch-math.rad(p.pitch)+0.11)<0.002)
+p.z=1050
+for i=1,65 do high:chase(1/30,input,false) end
+assert(not high.camera and cameras==0)
+print("PASS: high-altitude camera recovers the recorded 33-degree offset, follows a steep dive and releases")

@@ -118,7 +118,10 @@ for _,kind in {"engine","fuel","reserve"} do
     assert(jet.power)
     if kind=="fuel" then fuel=0 elseif kind=="engine" then engine=false else w.asset.fuel=0 end
     run({A=true},1)
-    assert(not jet.power and not jet.flame and cap==130)
+    assert(not jet.power and not jet.flame and jet.restoreAt==130)
+    speed=120
+    run({},1)
+    assert(cap==130)
     run({},1)
     run({A=true},18)
     assert(not jet.power)
@@ -170,3 +173,14 @@ altitude=900 w.pos.z=altitude
 run({},5)
 assert(jet.upper==control and jet.power.cool)
 print("PASS: live pitch transition and continuous high-speed steering across altitude thresholds")
+
+altitude=55 w.pos.z=55
+run({A=true},110)
+assert(speed>620)
+altitude=29 w.pos.z=29
+run({},1)
+assert(not jet.power and jet.restoreAt and cap>620)
+speed=115
+run({},1)
+assert(not jet.restoreAt and cap==130)
+print("PASS: low-flight thrust cutoff avoids abrupt speed clamp")

@@ -101,6 +101,55 @@ function A.new(w,call,position,notify)
         call("CAMERA::SET_CAM_COORD","i32,v3,b->",c.id,p.x+c.x,p.y+c.y,p.z+c.z,false)
         call("CAMERA::SET_CAM_ROT","i32,v3,i32,b->",c.id,c.pitch,c.bank,c.yaw,2,false)
     end
+    -- Keep the native camera below the high-altitude handoff. Above it the
+    -- native camera can stop tracking even though the aircraft is turning.
+    function self:chase(dt,input,busy)
+        if self.roll then return end
+        local h=w.riding
+        local c=self.camera
+        local high=h and w.jet and w.jet.jet and w.pos and w.pos.z>(if self.chasing then 1125 else 1325)
+            and not busy and call("VEHICLE::GET_DRIVER_OF_VEHICLE","h->h",h)==w.me
+        if not high then
+            self.chasing=false
+            if c and c.follow then
+                if not h or busy or h~=c.handle then restoreCamera(false)
+                else restoreCamera(true) trackView(h,dt) end
+            elseif c and c.remaining then trackView(h,dt) end
+            return
+        end
+        local p=position(h)
+        if not p then restoreCamera(false) self.chasing=false return end
+        self.chasing=true
+        if c and c.handle and c.handle~=h then restoreCamera(false) c=nil end
+        if not c or c.remaining then
+            local cx,cy,cz=call("CAMERA::GET_FINAL_RENDERED_CAM_COORD","->v3")
+            if not cx or (cx-p.x)^2+(cy-p.y)^2+(cz-p.z)^2<4^2 then return end
+            lockView(p)
+            c=self.camera
+        end
+        if not c then return end
+        if not c.follow then
+            c.follow=true
+            c.handle=h
+            c.distance=math.clamp(math.sqrt(c.x*c.x+c.y*c.y+c.z*c.z),19,46)
+            c.look,c.tilt=0,0
+        end
+        local rx=if input.pad_axis then input.pad_axis("RX") or 0 else 0
+        local ry=if input.pad_axis then input.pad_axis("RY") or 0 else 0
+        c.look=approach(c.look,if math.abs(rx)>0.16 then -rx*2.6 else 0,dt*4)
+        c.tilt=approach(c.tilt,if math.abs(ry)>0.16 then ry*0.8 else 0,dt*3)
+        local f=1-math.exp(-dt*8)
+        local targetYaw=p.h+c.look
+        local targetPitch=math.clamp(math.rad(p.pitch)-0.11+c.tilt,-1.49,1.49)
+        c.yaw+=math.clamp(delta(c.yaw,targetYaw)*f,-dt*3,dt*3)
+        c.pitch+=math.clamp(delta(c.pitch,targetPitch)*f,-dt*2.5,dt*2.5)
+        c.bank=approach(c.bank,0,dt*2)
+        local distance=c.distance
+        c.x+=(math.sin(c.yaw)*math.cos(c.pitch)*distance-c.x)*f
+        c.y+=(-math.cos(c.yaw)*math.cos(c.pitch)*distance-c.y)*f
+        c.z+=(-math.sin(c.pitch)*distance+1.2-c.z)*f
+        trackView(h,dt)
+    end
     function self:rollTick(dt,input,busy,toggle)
         local h=w.riding
         local axis=input.pad_axis
@@ -115,7 +164,6 @@ function A.new(w,call,position,notify)
             self.rollableHandle=h
         end
         if not self.rollable then return end
-        if self.camera and not self.roll then trackView(h,dt) end
         local x,y=axis("LX") or 0,axis("LY") or 0
         if not self.roll and not self.gesture and x*x+y*y>0.23^2 then return end
         if not call("ENTITY::IS_ENTITY_IN_AIR","h->b",h) or call("VEHICLE::GET_DRIVER_OF_VEHICLE","h->h",h)~=w.me then
@@ -170,9 +218,13 @@ function A.new(w,call,position,notify)
         local horizontal=r.speed*math.cos(pitch)
         call("ENTITY::SET_ENTITY_ROTATION","h,v3,i32,b->",h,pitch,bank,yaw,2,true)
         call("ENTITY::SET_ENTITY_VELOCITY","h,v3->",h,-math.sin(yaw)*horizontal,math.cos(yaw)*horizontal,r.speed*math.sin(pitch))
-        if u>=1 and not held then restoreCamera(true) self.roll=nil end
+        if u>=1 and not held then
+            if not self.chasing then restoreCamera(true) end
+            self.roll=nil
+        end
     end
     function self:stop(message)
+        self.chasing=false
         restoreCamera(false)
         self.roll,self.gesture=nil,nil
         if self.plane and message then notify(message) end

@@ -18,7 +18,11 @@ function J.new(w,api,notify)
     local out=buffer.create(16)
     local function clean(h)
         if self.cap and api.valid(h) then
-            call("ENTITY::SET_ENTITY_MAX_SPEED","h,f32->",h,self.normal)
+            -- Let native drag slow a still-fast jet on manual takeover. A
+            -- 130 m/s cap applied at 620 m/s acts as an instantaneous brake.
+            local current=call("ENTITY::GET_ENTITY_SPEED","h->f32",h)
+            if current and current>self.normal+8 then self.restoreAt=self.normal
+            else call("ENTITY::SET_ENTITY_MAX_SPEED","h,f32->",h,self.normal) end
         end
         self.cap,self.stall,self.power,self.flame,self.status=nil,nil,nil,nil,nil
         self.upper=nil
@@ -26,6 +30,10 @@ function J.new(w,api,notify)
     end
     function self:stop()
         clean(self.h)
+        if self.restoreAt and api.valid(self.h) then
+            call("ENTITY::SET_ENTITY_MAX_SPEED","h,f32->",self.h,self.restoreAt)
+        end
+        self.restoreAt=nil
         self.h,self.blockA,self.blockRB,self.depth=nil,nil,nil,nil
     end
     local capacity,level=buffer.create(16),buffer.create(16)
@@ -79,6 +87,7 @@ function J.new(w,api,notify)
         -- A 650 m/s velocity command measured 635-636 on the LAZER at 30 Hz.
         -- Allow a small margin for drag between ticks.
         self.top=self.normal*5.20
+        self.restoreAt=nil
         self.cap=true
         call("ENTITY::SET_ENTITY_MAX_SPEED","h,f32->",h,self.top+20)
         self.power={speed=speed,time=0,report=0}
@@ -99,7 +108,7 @@ function J.new(w,api,notify)
         if b.cool then
             -- Integrate from the commanded speed. Feeding aerodynamic drag
             -- back into this value used to apply the loss a second time.
-            if speed<0.55*b.speed then b.speed=speed end
+            if speed<0.55*b.speed and not (self.upper and speed<1) then b.speed=speed end
             b.speed=math.max(self.normal,b.speed-dt*(if brake then 165 else 14))
             if b.speed<=self.normal then
                 local upper=self.upper
@@ -117,6 +126,8 @@ function J.new(w,api,notify)
         local x,y,z
         if p.redirect then
             x,y,z=vector(p.h,math.rad(p.pitch),b.speed)
+        elseif mag<=0.1 and self.upper then
+            x,y,z=vector(self.upper.yaw,self.upper.pitch,b.speed)
         elseif mag>0.1 then
             local scale=b.speed/mag
             x,y,z=vx*scale,vy*scale,vz*scale
@@ -212,7 +223,7 @@ function J.new(w,api,notify)
             local flat=math.sqrt(vx*vx+vy*vy)
             -- The nose and velocity can disagree by tens of degrees at the
             -- handoff. Preserve both and ease out the difference over time.
-            local entryPitch=math.clamp(math.atan2(vz,flat),-1.46,1.46)
+            local entryPitch=if flat<0.1 and math.abs(vz)<0.1 then math.rad(p.pitch) else math.clamp(math.atan2(vz,flat),-1.46,1.46)
             local entryYaw=if flat>1 then math.atan2(-vx,vy) else p.h
             u={pitch=entryPitch,yaw=entryYaw,bank=bank,
                 pitchOffset=math.rad(p.pitch)-entryPitch,
@@ -236,7 +247,9 @@ function J.new(w,api,notify)
         local ceiling=6250
         local climbRoom=math.clamp((ceiling-z)/850,0,1)
         local maxPitch=math.asin(math.clamp(climbRoom*1.3,0,1))
-        u.pitch=math.clamp(u.pitch+nose*dt*1.05*authority,-1.48,math.min(1.48,maxPitch))
+        local recovery=if nose>0 and u.pitch<0 and z<1500 then math.clamp(1-z/1500,0,1) else 0
+        local pitchRate=1.05*authority+(1.65-1.05*authority)*recovery
+        u.pitch=math.clamp(u.pitch+nose*dt*pitchRate,-1.48,math.min(1.48,maxPitch))
         if z>ceiling then u.pitch=math.min(u.pitch,-math.min(0.15,(z-ceiling)/500)) end
         u.speed=math.clamp(u.speed+dt*throttle*42,48,135)
         local cruise=if self.power then self.power.speed else u.speed
@@ -265,6 +278,17 @@ function J.new(w,api,notify)
             self.jet=h and api.isJet(h)
         end
         if not h or not self.jet or not input.pad_axis then return false end
+        -- Two unexplained exits occurred far west. This is advisory only.
+        if w.pos and w.pos.x then
+            if w.pos.x< -13000 and not self.westWarned then
+                self.westWarned=true
+                notify("Far west / Return east. Possible map limit")
+            elseif w.pos.x> -12000 then self.westWarned=false end
+        end
+        if self.restoreAt and (call("ENTITY::GET_ENTITY_SPEED","h->f32",h) or math.huge)<=self.restoreAt+5 then
+            call("ENTITY::SET_ENTITY_MAX_SPEED","h,f32->",h,self.restoreAt)
+            self.restoreAt=nil
+        end
         local a,rb=input.pad_is_down("A"),input.pad_is_down("RB")
         local chord=toggle or input.pad_just_pressed("Y") or input.pad_just_pressed("X") or input.pad_just_pressed("R3")
         if not a then self.blockA=false self.hold=0 end
@@ -309,6 +333,11 @@ function J.new(w,api,notify)
             return false
         end
         local speed=call("ENTITY::GET_ENTITY_SPEED","h->f32",h) or 0
+        if speed<1 and high then
+            local x,y,z=call("ENTITY::GET_ENTITY_VELOCITY","h,i32->v3",h,-1)
+            if x then speed=math.sqrt(x*x+y*y+z*z) end
+            if speed<1 and self.upper then speed=if self.power then self.power.speed else self.upper.speed end
+        end
         if rb and not self.blockRB and (not self.power or self.power.cool) then
             self.rb+=dt
             for _,key in choices do
@@ -352,7 +381,9 @@ function J.new(w,api,notify)
         end
         local brake=(input.pad_axis("LT") or 0)>0.25 or input.pad_is_down("LT")
         local boosted=self.power and thrust(dt,h,p,a and not self.blockA,speed,brake)
-        if high and (p.z>1250 or self.power) then upperFlight(h,p,input,speed,dt) end
+        if high and (p.z>1250 or self.power) then
+            upperFlight(h,p,input,speed,dt)
+        end
         return boosted==true and not self.power.cool
     end
     return self
