@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.5.10 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.6.0 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -47,15 +47,35 @@ Five station points come from the game catalog. The east checkpoint was measured
 
 ## Careers and fleet
 
-Each specialty has five tiers at 0, 120, 400, 900 and 1,600 specialty XP. The Mesa, Bison and Mammatus trainer are free after basic training. Spend credits once to unlock each additional vehicle. Stand on foot at HQ facing clear ground to request delivery.
+Each specialty has five tiers at 0, 120, 400, 900 and 1,600 specialty XP. The Mesa, Bison, Lifta forklift and Mammatus trainer are free after basic training. Spend credits once to unlock each additional vehicle. Stand on foot at HQ facing clear ground to request delivery.
 
 | Career | Field assignments | Additional vehicles |
 | --- | --- | --- |
-| Soldier | Perimeter watch, supply run, relief detail with a teammate | Patriot, APC |
+| Soldier | Perimeter watch, convoy training, cargo transport, armed escort and relief detail | Patriot, APC |
 | Engineer | Motor pool service, flight line refueling, recovery run | Brigade |
 | Pilot | Basic and advanced flight, air cargo, rescue hover, jet maneuvers | Airmule, Cargobob, P-996 LAZER |
 
 **Personnel** lets you muster a teammate at HQ. Request a briefing, have them follow on foot, hold position, patrol or dismiss them. Military recognition runs worldwide, including off duty and in vehicles. On first contact with the military faction, VIMil samples its attitude toward the player and requests Respect across the faction. It also monitors nearby military, Navy and Coast Guard NPCs for scripted combat against you. VIMil requests reduced alertness for military NPCs showing suspicion. Local affiliations are restored as you leave. The faction setting is restored on mod reset or unload. This does not grant access to restricted doors or disable civilian and police reactions. Local orders unlock at Corporal. Commissioned greetings begin at Lieutenant.
+
+### Forklift cargo
+
+Drive a Lifta anywhere, including off duty. You can also issue one from **Fleet** after basic training. Stop with the forks facing a loose object or empty vehicle, then press **RB + X** or **F5**. Use **D-pad up/down** or the keyboard arrow keys to adjust height. Stop on clear ground and press the same action again to place the load. Exiting releases it too.
+
+The lock moves one load with the forklift regardless of mass. It temporarily disables load collision, so leave room around the whole load. Mobile aircraft stairs need a separate object or vehicle handle. Scenery baked into the airport cannot be picked up.
+
+### Soldier convoys
+
+Select Soldier after basic training. Take the driver's seat of an issued road vehicle at Mile Zero HQ, stop and leave about 35 m clear behind you. Wait for both crews to assemble before moving.
+
+| Menu | Assignment | Role | XP |
+| --- | --- | --- | --- |
+| Academy | Convoy training | Lead two Mesa crews around the apron | 120 |
+| Orders | Convoy / Drive the load | Drive the Bison or Brigade with two armed escorts | 240 |
+| Orders | Convoy / Escort cargo | Lead an NPC supply truck and a rear guard | 280 |
+
+Follow the markers in single file. Stop at each marker and let the column close up. A gap above 38 m pauses checkpoint credit. Losing a driver, losing a vehicle or leaving a gap above 160 m for 30 seconds ends the assignment.
+
+Both operational routes attempt a robbery after the first checkpoint. Hostile police and other attackers can trigger a response in any convoy. The crews request a ground team, Buzzard helicopter and LAZER jet. Air support avoids firing the pilot's weapons close to the convoy. The response is local to the assignment and leaves the player's wanted level alone.
 
 ### Controller flight maneuvers
 

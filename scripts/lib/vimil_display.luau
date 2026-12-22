@@ -133,12 +133,17 @@ function R.hud(ui,c)
     local ap=c.world.autopilot
     local jet=c.world.jet
     if jet and jet.flame then plume(ui,jet.flame) end
-    if not c.duty and not c.notice and not (ap and ap.status) and not (jet and jet.status) then return end
+    local cargo=c.world.lift.status
+    if not cargo and not c.duty and not c.notice and not (ap and ap.status) and not (jet and jet.status) then return end
     local d=ui.draw
     local x,y=d.width()-490,60
     local j=c.job
     local a=c.world.asset
-    if jet and jet.status then
+    if cargo then
+        local top=y+(if j then 194 else 90)
+        d.rect(x,top,442,44,bg)
+        text(d,cargo,x+14,top+13,16,gold,405)
+    elseif jet and jet.status then
         local top=y+(if j then 194 else 90)
         d.rect(x,top,442,44,bg)
         text(d,jet.status,x+14,top+13,16,gold,395)

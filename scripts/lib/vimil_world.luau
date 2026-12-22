@@ -132,6 +132,11 @@ function W.new(s,t,record,notify,save)
     self.escort=require("vimil_escort").new(self,{call=call,valid=valid,same=same,position=position,
         shooting=shooting,target=fireTarget,protect=protect,
         crew=NPC.Director.new(),occupied=occupied,find=findSpawn,distance=t.distance},notify)
+    self.lift=require("vimil_lift").new(self,{call=call,valid=valid,same=same,position=position,
+        point=t.point,distance=t.distance},notify)
+    self.column=require("vimil_column").new(self,{call=call,valid=valid,same=same,position=position,
+        point=t.point,distance=t.distance,find=findSpawn,occupied=occupied,ground=Nav.resolve_ground_z,
+        crew=NPC.Director.new(),military=military,player=player,protect=protect},notify)
     function self:sample()
         local h=H.player_ped()
         local p=position(h)
@@ -345,9 +350,10 @@ function W.new(s,t,record,notify,save)
         local seen={}
         for i=0,buffer.len(data)-16,8 do
             local h=buffer.readstring(data,i,16)
-            if h==self.me or seen[h] or self.people[h] or self.escort.crewHandles[h] or not vise.native.handle_valid(h) then continue end
+            if h==self.me or seen[h] or self.people[h] or self.escort.crewHandles[h] or self.column.members[h] or not vise.native.handle_valid(h) then continue end
             seen[h]=true
             if not valid(h) or call("ENTITY::GET_ENTITY_TYPE","h->u32",h)~=1 then continue end
+            if self.column.active then self.column:observe(h) end
             local m=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)
             local role=if type(m)=="string" then models["0x"..m:sub(3):upper()] else nil
             if not role and call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)==military then
@@ -380,7 +386,7 @@ function W.new(s,t,record,notify,save)
                 buffer.fill(pedBuf,0,0)
                 if call("PED::GET_CLOSEST_PED","v3,f32,b,b,buf,b,b,b,b->b",p.x+dx,p.y+dy,p.z,3.9,true,true,pedBuf,false,false,false,false) then
                     local h=buffer.tostring(pedBuf)
-                    if valid(h) and h~=self.me and not self.people[h] then
+                    if valid(h) and h~=self.me and not self.people[h] and not self.column.members[h] then
                         local m=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)
                         local role=if type(m)=="string" then models["0x"..string.upper(string.sub(m,3))] else nil
                         if role then friendly(h,role,false) end
@@ -528,6 +534,8 @@ function W.new(s,t,record,notify,save)
         return self.asset and Vehicles.repair(self.asset.h,true,false)
     end
     function self:cleanup(keepAlliance)
+        self.lift:drop()
+        self.column:clear()
         if not keepAlliance then self.jet:stop() self.autopilot:stop() self.escort:clear() end
         if not keepAlliance and baseline~=nil then
             H.set_relationship_between_groups(baseline,military,player)

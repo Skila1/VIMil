@@ -25,11 +25,14 @@ S.fleet={
     {id="cargo",name="Airmule transport",model="0x36D5B35F2DB4DECF",cost=300,air=true,path="Pilot",tier=3}, -- vise-validate: model-hash
     {id="helo",name="Cargobob",model="0x27169B29EB40B641",cost=450,air=true,rotor=true,path="Pilot",tier=3}, -- vise-validate: model-hash
     {id="jet",name="P-996 LAZER",model="0x6C0088BE0B1440A1",cost=950,air=true,path="Pilot",tier=5}, -- vise-validate: model-hash
+    {id="forklift",name="Lifta forklift",model="0x1E24E10BAA8F013A",cost=0}, -- vise-validate: model-hash
 }
 S.jobs={
     basic={title="Basic training",info="On foot. Run the marked oval around the generator trailer.",xp=100,cert=true},
     sentry={path="Soldier",title="Perimeter watch",info="On foot. Check each sector and stand watch before returning.",xp=125,time=180},
-    convoy={path="Soldier",title="Supply run",info="Drive an issued ground vehicle to two delivery points and back.",xp=180,time=300},
+    drill={path="Soldier",column=true,title="Convoy training",info="Lead two Mesa crews in single file. Stop at each marker with both vehicles.",xp=120,time=360},
+    convoy={path="Soldier",column=true,title="Convoy / Drive the load",info="Drive a Bison or Brigade with two armed escorts. Watch for a hijack attempt.",xp=240,time=600},
+    escort={path="Soldier",column=true,title="Convoy / Escort cargo",info="Lead the supply truck and rear guard. Keep the load intact through an ambush.",xp=280,time=600},
     relief={path="Soldier",title="Relief detail",info="Take a service member on a perimeter inspection. Return together.",xp=230,tier=3,time=240},
     inspect={path="Engineer",title="Motor pool service",info="Inspect both ends of the issued ground vehicle, repair it and file the report.",xp=130},
     fuel={path="Engineer",title="Flight line refueling",info="Issue an aircraft, park and exit. Connect, meter the fuel and disconnect.",xp=160},
@@ -40,7 +43,7 @@ S.jobs={
     rescue={path="Pilot",title="Rescue hover",info="Fly the Cargobob to the beacon. Hover for five seconds, then return.",xp=300,tier=3,time=420},
     intercept={path="Pilot",title="Jet training",info="Clear six gates, then choose advanced jet maneuvers.",xp=180,tier=3},
 }
-S.jobOrder={"sentry","convoy","relief","inspect","fuel","recovery","circuit","training","airlift","rescue","intercept"}
+S.jobOrder={"sentry","convoy","escort","relief","inspect","fuel","recovery","circuit","training","airlift","rescue","intercept"}
 function S.load(raw)
     local r=if type(raw)=="table" then raw else {}
     local function num(v,default)
@@ -121,7 +124,12 @@ function S.jobLock(r,id,vehicle)
     if j.cert and r.cert[id] then return "Flight check complete." end
     if id=="sentry" or id=="relief" then return nil end
     if not vehicle then return "Issue a vehicle from Fleet." end
-    if id=="inspect" or id=="convoy" then
+    if j.column then
+        if vehicle.air or vehicle.id=="forklift" then return "Issue a road vehicle." end
+        if id=="convoy" and vehicle.id~="utility" and vehicle.id~="brigade" then return "Issue a Bison or Brigade." end
+        return nil
+    end
+    if id=="inspect" then
         if vehicle.air then return "Issue a ground vehicle." end
     elseif id=="fuel" then
         if not vehicle.air then return "Issue a plane or helicopter." end

@@ -145,7 +145,13 @@ function T.route(id,base,span)
         add("Inspect post B",mode,size,0,0,7,3)
         add("Check the perimeter",mode,-size,0,0,7,3)
         add("Sign in at HQ",mode,0,0,0,9,2)
-    elseif id=="convoy" or id=="recovery" then
+    elseif id=="convoy" or id=="escort" then
+        local sign=if id=="escort" then -1 else 1
+        add("Form up on the apron","drive",0,115,0,28,3)
+        add("Secure the transfer point","drive",sign*80,315,0,40,4)
+        add("Deliver the load","drive",sign*80,70,0,34,4)
+        add("Return the column to HQ","drive",0,0,0,32,3)
+    elseif id=="drill" or id=="recovery" then
         add("Stop at supply point","drive",0,130,0,23,3)
         if id=="recovery" then
             add("Exit and service the relay","foot",0,130,0,20,7)
@@ -196,7 +202,8 @@ function T.step(job,s,dt)
         if s.riding then good=false reason="Continue on foot"
         elseif mode=="team" and not s.team then good=false reason="Keep your assigned teammate within 15 m" end
     elseif mode=="drive" or mode=="air" or mode=="land" or mode=="hover" then
-        if not s.driver then good=false reason="Take the controls of the issued vehicle"
+        if s.columnWait then good=false reason=s.columnWait
+        elseif not s.driver then good=false reason="Take the controls of the issued vehicle"
         elseif mode=="air" then
             if not s.airborne or s.pos.z<job.base.z+55 or s.speed<18 then
                 good=false reason="Gain altitude and airspeed"

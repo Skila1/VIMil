@@ -11,6 +11,7 @@ run([luau, str(root / "tests/service.luau")], check=True)
 run([luau, str(root / "tests/escort.luau")], check=True)
 run([luau, str(root / "tests/autopilot.luau")], check=True)
 run([luau, str(root / "tests/jet.luau")], check=True)
+run([luau, str(root / "tests/logistics.luau")], check=True)
 manifest = json.loads((root / "mods.json").read_text())
 assert set(manifest["files"]) == {p.relative_to(root).as_posix() for p in (root / "scripts").rglob("*.luau")}
 source = (root / "tests/host.luau").read_text(encoding="utf8")

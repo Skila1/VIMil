@@ -2,7 +2,7 @@
   "schema": "vise.mod_package.v1",
   "id": "vimil",
   "name": "VIMil",
-  "version": "0.5.10",
+  "version": "0.6.0",
   "type": "luau",
   "author": "Skila1",
   "target_build": "1.0.2.1",
@@ -15,6 +15,8 @@
     "scripts/lib/vimil_autopilot.luau",
     "scripts/lib/vimil_jet.luau",
     "scripts/lib/vimil_escort.luau",
+    "scripts/lib/vimil_column.luau",
+    "scripts/lib/vimil_lift.luau",
     "scripts/lib/vimil_world.luau",
     "scripts/lib/vimil_station.luau",
     "scripts/lib/vimil_display.luau"
@@ -22,9 +24,10 @@
   "controls": {
     "F6": "Service terminal (LB + Y on foot, RB + Y in vehicles)",
     "LX double flick": "Left or right barrel roll, hold RB on second flick for climbing corkscrew, hold A to continue",
-    "A": "Hold for afterburner, or continue an active roll",
-    "RB": "Hold unarmed for vector mode. D-pad up Cobra, down Kulbit, left J-turn, right flat spin. Release + RT or A to launch.",
+    "Full RT + A": "Hold for afterburner, or continue an active roll",
+    "RB": "Hold unarmed for vector mode. D-pad up Cobra, down Kulbit, left J-turn, right flat spin. Release + RT or full RT + A to launch.",
     "F9": "Aircraft autopilot (RB + R3)",
+    "Forklift": "F5 or RB + X to lock or place, D-pad up/down to lift",
     "F5": "Field action (LB + X on foot, RB + X in vehicles)"
   }
 }

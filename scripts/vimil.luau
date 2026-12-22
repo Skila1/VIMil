@@ -23,6 +23,7 @@ local function award(...)
     notify(message)
 end
 local function finish(reason)
+    w.column:clear()
     if ctx.job and ctx.job.asset and ctx.job.asset.external and w.asset==ctx.job.asset then w:release() end
     ctx.job=nil
     ctx.target=nil
@@ -57,6 +58,10 @@ local function begin(id)
         notify("Return the Academy loan before field jobs.") return
     end
     if j.path=="Pilot" and a.fuel<60 then notify("60% fuel required. Request ground service in Fleet.") return end
+    if j.column and (w.riding~=a.h or not w.column:start(id,a.h)) then
+        notify("Stop in the issued vehicle at HQ with 35 m clear behind")
+        return
+    end
     ctx.job=T.start(id,state.base,j.time)
     ctx.job.jet=id=="intercept"
     ctx.job.asset=if id~="basic" and id~="sentry" and id~="relief" then a else nil
@@ -87,6 +92,10 @@ local function runJob(dt,action)
     if j.asset and S.jobs[j.id].path=="Pilot" and a.fuel<=0 then finish("Fuel reserve exhausted. Return for service.") return end
     if T.flight(j.id) then
         snapshot.atStation=Station.sector(snapshot.pos)~=nil and math.abs(snapshot.pos.z-state.base.z)<12
+    end
+    if S.jobs[j.id].column then
+        local failure=w.column:tick(dt,j,snapshot)
+        if failure then finish(failure) return end
     end
     local obj=j.route[j.stage]
     if obj.mode=="front" or obj.mode=="rear" then
@@ -236,6 +245,7 @@ local function rows()
         add("Report for duty","HQ","Open Service to start your shift.",function() ctx.tab=1 ctx.row=1 end)
     elseif ctx.tab==3 then
         add("Basic training",if state.cert.basic then "REPLAY" else "100 XP",S.jobs.basic.info,function() begin("basic") end)
+        add("Convoy training","120 XP",S.jobs.drill.info,function() begin("drill") end)
         for _,jet in {false,true} do
             local key=if jet then "jet" else "plane"
             local best=state.best and state.best[key]
@@ -371,12 +381,14 @@ local function tick(dt)
             UI.hud(function() if not UI.busy() then Render.hud(UI,ctx) end end)
             ctx.registered=true
         end
-        notify("VIMil 0.5.10 ready   /   F6 or "..(if w.riding then "RB" else "LB").." + Y")
+        notify("VIMil 0.6.0 ready   /   F6 or "..(if w.riding then "RB" else "LB").." + Y")
     end
     if vise.input.just_pressed("F6") or chord("Y") then
         if ctx.open then UI.unfocus(panel) else open() end
     end
     local action=not UI.busy() and (vise.input.just_pressed("F5") or chord("X"))
+    w.lift:tick(dt,vise.input,action,UI.busy())
+    if w.lift.fork then action=false end
     local toggle=not UI.busy() and (vise.input.just_pressed("F9") or chord("R3"))
     local manual=false
     if w.autopilot.plane and not UI.busy() then
@@ -405,6 +417,7 @@ vise.on_tick(function(dt)
     if errors==0 then vise.log("VIMil | tick error: "..tostring(err)) end
     errors+=1
     w.jet:stop()
+    w.lift:drop()
     if ctx.open then pcall(UI.unfocus,panel) end
     w.autopilot:stop()
     if errors>=3 then
