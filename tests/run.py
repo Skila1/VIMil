@@ -14,6 +14,8 @@ run([luau, str(root / "tests/jet.luau")], check=True)
 manifest = json.loads((root / "mods.json").read_text())
 assert set(manifest["files"]) == {p.relative_to(root).as_posix() for p in (root / "scripts").rglob("*.luau")}
 source = (root / "tests/host.luau").read_text(encoding="utf8")
+for script in manifest["files"]:
+    assert "GET_CLOSEST_VEHICLE" not in (root / script).read_text(encoding="utf8"), f"Unstable vehicle lookup in {script}"
 modules = []
 for path in manifest["files"]:
     if path.startswith("scripts/lib/"):

@@ -7,6 +7,7 @@ local occupied,spawned,motor,driving=false,false,false,false
 local here={x=0,y=0,z=1,h=0}
 stored={base=table.clone(here),credits=255}
 local trackRay=nil
+local deliveryRay=false
 local fence=true
 local projections=0
 local scenery,lookups=true,0
@@ -37,11 +38,18 @@ local function native(n,sig,h,...)
     if n=="SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE" then
         rays+=1
         local _,z,_,_,endZ=...
+        deliveryRay=spawned and math.abs(z-endZ-18)<0.01
+        if deliveryRay then return 1 end
         trackRay=if h> -7100 and h< -7020 and (endZ==1 or z>4) then z else nil
         return if door or trackRay then 1 else 0
     end
     if n=="SHAPETEST::GET_SHAPE_TEST_RESULT" then
         local hit,point,_,entity=...
+        if deliveryRay then
+            buffer.writei32(hit,0,1)
+            buffer.writestring(entity,0,"vehicle-handle01")
+            return 2
+        end
         if trackRay then
             local block=fence and trackRay~=7
             if block and math.abs(trackRay-4.15)<0.01 then fence=false end
@@ -67,7 +75,7 @@ local function native(n,sig,h,...)
     if n=="ENTITY::GET_ENTITY_FORWARD_VECTOR" then return 0,1,0 end
     if n=="ENTITY::IS_ENTITY_IN_WATER" or n=="PED::IS_PED_DEAD_OR_DYING" then return false end
     if n=="CAMERA::IS_SCREEN_FADED_IN" or n=="STREAMING::HAS_MODEL_LOADED" then return true end
-    if n=="VEHICLE::GET_CLOSEST_VEHICLE" then return if spawned then "vehicle-handle01" else nil end
+    if n=="ENTITY::GET_ENTITY_TYPE" and h=="vehicle-handle01" then return 2 end
     if n=="MISC::IS_POSITION_OCCUPIED" then return occupied end
     if n=="VISE::_CREATE_VEHICLE" then
         local x,y,z=...

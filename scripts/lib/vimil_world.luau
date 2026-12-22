@@ -41,15 +41,6 @@ local function same(h,hash)
     local m=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)
     return type(m)=="string" and string.lower(m)==string.lower(hash)
 end
-local function find(p,v)
-    -- The game can fault if asked for an unloaded model.
-    if not call("STREAMING::HAS_MODEL_LOADED","u64->b",v.model) then return nil end
-    for _,flags in {70,0,127,-1,16384} do
-        local h=call("VEHICLE::GET_CLOSEST_VEHICLE","v3,f32,u64,i32->h",p.x,p.y,p.z,12,v.model,flags)
-        if same(h,v.model) then return h end
-    end
-    return nil
-end
 local function releaseModel(pending)
     if pending then call("STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED","u64->",pending.v.model) end
 end
@@ -58,7 +49,7 @@ function W.new(s,t,record,notify,save)
     local pedBuf=buffer.create(16)
     local vehicleList=buffer.create(8)
     local rayHit,rayPoint,rayNormal,rayEntity=buffer.create(16),buffer.create(16),buffer.create(16),buffer.create(16)
-    local function findWing(p,v)
+    local function findSpawn(p,v)
         -- Query the actual fuselage at the fixed spawn point; aircraft can be
         -- absent from both the road-vehicle filter and the nearby list.
         local ray=call("SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE",
@@ -69,11 +60,10 @@ function W.new(s,t,record,notify,save)
             local status=call("SHAPETEST::GET_SHAPE_TEST_RESULT","i32,buf,buf,buf,buf,b->i32",ray,rayHit,rayPoint,rayNormal,rayEntity,false)
             if status==2 and buffer.readi32(rayHit,0)~=0 then
                 local h=buffer.tostring(rayEntity)
-                if h~=self.riding and same(h,v.model) then return h end
+                if h~=self.riding and valid(h) and call("ENTITY::GET_ENTITY_TYPE","h->u32",h)==2 and same(h,v.model) then return h end
             end
         end
-        local direct=find(p,v)
-        if direct or not vise.memory then return direct end
+        if not vise.memory or not vise.memory.read then return nil end
         -- Plane classes can be excluded from the closest-vehicle filter.
         buffer.fill(vehicleList,0,0)
         call("PED::GET_PED_NEARBY_VEHICLES","h,buf->",self.me,vehicleList)
@@ -83,7 +73,7 @@ function W.new(s,t,record,notify,save)
         if not data then return nil end
         for i=0,buffer.len(data)-16,8 do
             local h=buffer.readstring(data,i,16)
-            if h~=self.riding and vise.native.handle_valid(h) and same(h,v.model) then
+            if h~=self.riding and vise.native.handle_valid(h) and valid(h) and call("ENTITY::GET_ENTITY_TYPE","h->u32",h)==2 and same(h,v.model) then
                 local at=position(h)
                 if at and t.distance(at,p)<12 then return h end
             end
@@ -141,7 +131,7 @@ function W.new(s,t,record,notify,save)
         end},notify)
     self.escort=require("vimil_escort").new(self,{call=call,valid=valid,same=same,position=position,
         shooting=shooting,target=fireTarget,protect=protect,
-        crew=NPC.Director.new(),occupied=occupied,find=findWing,distance=t.distance},notify)
+        crew=NPC.Director.new(),occupied=occupied,find=findSpawn,distance=t.distance},notify)
     function self:sample()
         local h=H.player_ped()
         local p=position(h)
@@ -199,7 +189,7 @@ function W.new(s,t,record,notify,save)
             notify("Delivery point is underwater. Face dry pavement.") return
         end
         p.z=z+0.4
-        if occupied(self.me,p,if v.air then 12 else 5) or find(p,v) then
+        if occupied(self.me,p,if v.air then 12 else 5) or findSpawn(p,v) then
             notify("Delivery area blocked. Face open pavement.") return
         end
         call("STREAMING::REQUEST_MODEL","u64->",v.model)
@@ -217,13 +207,16 @@ function W.new(s,t,record,notify,save)
         end
         if not q.sent then
             if not call("STREAMING::HAS_MODEL_LOADED","u64->b",v.model) then return end
-            if occupied(self.me,p,if v.air then 12 else 5) or find(p,v) then
+            if occupied(self.me,p,if v.air then 12 else 5) or findSpawn(p,v) then
                 releaseModel(q) self.pending=nil notify("Delivery area no longer clear.") return
             end
             q.sent=call("VISE::_CREATE_VEHICLE","u64,v3,f32->i32",v.model,p.x,p.y,p.z,p.h)==1
             return
         end
-        local h=find(p,v)
+        q.poll=(q.poll or 0)-dt
+        if q.poll>0 then return end
+        q.poll=0.1
+        local h=findSpawn(p,v)
         if not h or valid(call("VEHICLE::GET_DRIVER_OF_VEHICLE","h->h",h)) then return end
         local here=position(h)
         if not here or t.distance(p,here)>10 then return end
