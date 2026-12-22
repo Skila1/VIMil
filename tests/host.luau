@@ -13,6 +13,7 @@ local scenery,lookups=true,0
 local door,locked,angle,rays=false,true,0,0
 local car={}
 local awareness=0
+local airborne=false
 local assigned=false
 local relation=5
 local militaryModel=true
@@ -62,6 +63,7 @@ local function native(n,sig,h,...)
     if n=="OBJECT::_GET_DOOR_OPEN_RATIO" then return angle end
     if n=="OBJECT::_REQUEST_SET_DOOR_FLAGS" then local _,_,v=... locked=v==1 end
     if n=="OBJECT::_SET_DOOR_OPEN_RATIO" then angle=(...) end
+    if n=="ENTITY::IS_ENTITY_IN_AIR" then return airborne end
     if n=="ENTITY::GET_ENTITY_FORWARD_VECTOR" then return 0,1,0 end
     if n=="ENTITY::IS_ENTITY_IN_WATER" or n=="PED::IS_PED_DEAD_OR_DYING" then return false end
     if n=="CAMERA::IS_SCREEN_FADED_IN" or n=="STREAMING::HAS_MODEL_LOADED" then return true end
@@ -258,3 +260,22 @@ print("PASS: blocked oval reroute, world markers, in-flight action and advanced 
 w:release()
 assert(not w.asset)
 print("PASS: military awareness suppression, full-fuel trainer loan, no permanent purchase")
+
+driving=true
+airborne=true
+vise.input.pad_is_down=function(k) return key=="autopad" and k=="LB" end
+vise.input.pad_just_pressed=function(k) return key=="autopad" and k=="R3" end
+press("F9")
+assert(w.autopilot.plane and w.autopilot.status=="LEVEL HOLD")
+press("autopad")
+assert(not w.autopilot.plane)
+press("F6")
+press("F9")
+assert(ctx.open and not w.autopilot.plane)
+press("back")
+press("autopad")
+assert(w.autopilot.plane)
+vise.input.pad_axis=function(k) return if k=="LX" then 0.7 else 0 end
+waitFor(0.1)
+assert(not w.autopilot.plane)
+print("PASS: F9, LB + R3, terminal input isolation and stick override")

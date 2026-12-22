@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.3.2 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.4.0 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -23,6 +23,7 @@ Use `-WhatIf` to preview changes. Run the installer again to update. It backs up
 | Action | Keyboard | Controller |
 | --- | --- | --- |
 | Toggle terminal | F6 | LB + Y |
+| Fixed-wing autopilot | F9 | LB + right-stick click (R3) |
 | Field action with terminal closed | F5 | LB + X |
 | Change tab | Left / Right | LB / RB |
 | Select row | Up / Down | Left stick up / down |
@@ -56,11 +57,21 @@ Each specialty has five tiers at 0, 120, 400, 900 and 1,600 specialty XP. The Me
 
 **Personnel** lets you muster a teammate at HQ. Request a briefing, have them follow on foot, hold position, patrol or dismiss them. Military recognition runs worldwide, including off duty and in vehicles. On first contact with the military faction, VIMil samples its attitude toward the player and requests Respect across the faction. It also monitors nearby military, Navy and Coast Guard NPCs for scripted combat against you. VIMil requests reduced alertness for military NPCs showing suspicion. Local affiliations are restored as you leave. The faction setting is restored on mod reset or unload. This does not grant access to restricted doors or disable civilian and police reactions. Local orders unlock at Corporal. Commissioned greetings begin at Lieutenant.
 
+### Fixed-wing autopilot
+
+After takeoff, close the menu and press **F9** or hold **LB and click the right stick**. Without a map pin, the aircraft levels out and holds its heading and cruise altitude. Place or change a waypoint on the map for GPS guidance. The HUD shows distance and switches to **ORBIT** on arrival. Set a new waypoint to leave the holding pattern.
+
+Autopilot checks altitude and casts forward, downward and wingtip probes to climb or turn away from detected obstacles. It can miss unloaded objects, thin obstacles or fast traffic. Stay ready to take over. Use the toggle again, deflect the left stick or press a directional flight key to resume manual control. Autopilot disengages on touchdown, pilot exit or repeated failed terrain scans. Takeoff and landing remain manual.
+
 ### Automatic jet escort
 
-Take the pilot seat of a P-996 LAZER, Nimbus, Shamal, Bottcher 020 or Bottcher 015A. Stay airborne at 30 m/s or more for 1.5 seconds to call two Navy pilots. Ground speed alone never triggers the escort. This works on or off duty, including in jets acquired outside VIMil.
+Take the pilot seat of a P-996 LAZER, Nimbus, Shamal, Bottcher 020 or Bottcher 015A. Stay airborne at 30 m/s or more for 1.5 seconds and climb at least 30 m above terrain to call two Navy pilots. Ground speed alone never triggers the escort. This works on or off duty, including in jets acquired outside VIMil.
 
-VIMil verifies each pilot's seat before showing the aircraft in formation. Each pilot receives a moving flight target. Scripted velocity and attitude corrections help the jets keep their rear-left and rear-right positions. Escort collision is disabled. The flight departs after landing or leaving the controls. **Service → Jet escort** toggles the escort for this session. Toggle off and back on to retry in the air. The runner log reports **piloted escorts 2/2** and each jet's distance from its assigned position.
+VIMil verifies both pilot seats. The left and right jets trail your movements by roughly 0.32 and 0.44 seconds, then ease into turns. On a low, descending approach or touchdown, they climb away in opposite directions for eight seconds. The departure works on roads as well as runways. A low pass can trigger the same behavior. Climb above 100 m to rejoin after a breakaway.
+
+**Support fire** follows your attack on a detected entity. The pilots check the target, separation and firing path before issuing a burst. They hold fire if a friendly is too close to the target or between them and it. VIMil requests protection for the three aircraft and their occupants against damage from the player’s relationship group. This can include other NPCs in that group. Aircraft collisions are enabled once each pilot takes position. No blanket aircraft invincibility is applied.
+
+**Service → Jet escort** toggles the escort for this session. Toggle off and back on to retry in the air. The runner log reports **piloted escorts 2/2**, damage filter status, support orders, formation error, height and breakaway events.
 
 ### Refuel an aircraft
 

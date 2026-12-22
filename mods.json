@@ -2,7 +2,7 @@
   "schema": "vise.mod_package.v1",
   "id": "vimil",
   "name": "VIMil",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "type": "luau",
   "author": "Skila1",
   "target_build": "1.0.2.1",
@@ -12,6 +12,7 @@
     "scripts/vimil.luau",
     "scripts/lib/vimil_service.luau",
     "scripts/lib/vimil_training.luau",
+    "scripts/lib/vimil_autopilot.luau",
     "scripts/lib/vimil_escort.luau",
     "scripts/lib/vimil_world.luau",
     "scripts/lib/vimil_station.luau",
@@ -19,6 +20,7 @@
   ],
   "controls": {
     "F6": "Service terminal (LB + Y)",
+    "F9": "Aircraft autopilot (LB + R3)",
     "F5": "Field action (LB + X)"
   }
 }

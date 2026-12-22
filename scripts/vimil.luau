@@ -369,13 +369,24 @@ local function tick(dt)
             UI.hud(function() if not UI.busy() then Render.hud(UI,ctx) end end)
             ctx.registered=true
         end
-        notify("VIMil 0.3.2 ready   /   F6 or LB + Y")
+        notify("VIMil 0.4.0 ready   /   F6 or LB + Y")
     end
     if vise.input.just_pressed("F6") or chord("Y") then
         if ctx.open then UI.unfocus(panel) else open() end
     end
     local action=not UI.busy() and (vise.input.just_pressed("F5") or chord("X"))
-    w.escort:tick(dt)
+    local toggle=not UI.busy() and (vise.input.just_pressed("F9") or chord("R3"))
+    local manual=false
+    if w.autopilot.plane and not UI.busy() then
+        local axis=vise.input.pad_axis
+        manual=(axis and (math.abs(axis("LX") or 0)>0.38 or math.abs(axis("LY") or 0)>0.38))
+            or vise.input.just_pressed("A") or vise.input.just_pressed("D")
+            or vise.input.just_pressed("W") or vise.input.just_pressed("S")
+            or vise.input.just_pressed("UP") or vise.input.just_pressed("DOWN")
+            or vise.input.just_pressed("LEFT") or vise.input.just_pressed("RIGHT")
+    end
+    w.autopilot:tick(dt,toggle,manual)
+    w.escort:tick(dt,UI.busy())
     w:personnel(dt)
     access:tick(dt,ctx.duty,not UI.busy())
     if ctx.duty then runJob(dt,action) end
@@ -388,6 +399,7 @@ vise.on_tick(function(dt)
     if errors==0 then vise.log("VIMil | tick error: "..tostring(err)) end
     errors+=1
     if ctx.open then pcall(UI.unfocus,panel) end
+    w.autopilot:stop()
     if errors>=3 then
         ctx.ready=false readyTime=0
         pcall(w.escort.clear,w.escort)

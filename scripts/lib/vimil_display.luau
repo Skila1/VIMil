@@ -99,11 +99,18 @@ local function gate(ui,c,j)
     ring(j.route[j.stage],48,gold)
 end
 function R.hud(ui,c)
-    if not c.duty and not c.notice then return end
+    local ap=c.world.autopilot
+    if not c.duty and not c.notice and not (ap and ap.status) then return end
     local d=ui.draw
     local x,y=d.width()-490,60
     local j=c.job
     local a=c.world.asset
+    if ap and ap.status then
+        local top=y+(if j then 194 else 90)
+        d.rect(x,top,442,44,bg)
+        text(d,"AP   "..ap.status,x+14,top+13,15,green,254)
+        text(d,"F9  /  LB + R3",x+288,top+13,15,gold,145)
+    end
     if j then gate(ui,c,j) end
     d.round_rect(x,y,442,if j then 186 else 82,6,bg)
     d.rect(x,y,4,if j then 186 else 82,gold)

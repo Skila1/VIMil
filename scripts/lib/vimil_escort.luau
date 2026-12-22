@@ -15,6 +15,19 @@ function E.slot(p,side,speed)
     return {x=p.x+c*right+s*back,y=p.y+s*right-c*back,
         z=p.z+math.max(14,44-speed*0.35)-math.clamp(math.sin(math.rad(p.pitch or 0))*back,-30,10),h=p.h}
 end
+-- A shot is withheld if a friendly is in the firing corridor or near the impact.
+function E.clearLane(from,to,friend)
+    local dx,dy,dz=to.x-from.x,to.y-from.y,to.z-from.z
+    local length=dx*dx+dy*dy+dz*dz
+    if length<90^2 or length>950^2 then return false end
+    local x,y,z=friend.x-from.x,friend.y-from.y,friend.z-from.z
+    local u=math.clamp((x*dx+y*dy+z*dz)/length,0,1)
+    return (x-u*dx)^2+(y-u*dy)^2+(z-u*dz)^2>38^2 and (x-dx)^2+(y-dy)^2+(z-dz)^2>95^2
+end
+local function angle(a,b,f)
+    if not a then return b end
+    return a+math.atan2(math.sin(b-a),math.cos(b-a))*f
+end
 function E.new(w,api,notify)
     local log=api.log or vise.log
     local call,valid,position=api.call,api.valid,api.position
@@ -29,6 +42,10 @@ function E.new(w,api,notify)
         local seat=pilot(h)
         return not valid(seat) or seat==wing.ped
     end
+    local function filter(h,allow)
+        if not self.group or not valid(h) then return false end
+        return api.protect(h,allow,self.group)
+    end
     local function retire(wing)
         local h=wing.h
         if not h and wing.at then
@@ -41,7 +58,7 @@ function E.new(w,api,notify)
         buffer.writestring(b,0,h,16)
         call("VEHICLE::DELETE_VEHICLE","buf->",b)
         if api.same(h,fighter) then
-            call("ENTITY::SET_ENTITY_INVINCIBLE","h,b->",h,false)
+            filter(h,true)
             call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",h,true,true,false)
             buffer.writestring(b,0,h,16)
             call("ENTITY::SET_VEHICLE_AS_NO_LONGER_NEEDED","buf->",b)
@@ -49,6 +66,9 @@ function E.new(w,api,notify)
     end
     function self:clear()
         if self.active then
+            if self.protected then
+                for h in self.protected do filter(h,true) end
+            end
             for _,wing in self.wings do retire(wing) end
             crew:cleanup("delete")
             table.clear(self.crewHandles)
@@ -59,6 +79,9 @@ function E.new(w,api,notify)
         self.active,self.landed,self.count,self.airtime=nil,0,0,0
         self.lead,self.qualified,self.cancelled=nil,nil,nil
         self.wings={}
+        self.checkFire,self.markUntil=nil,nil
+        self.history={}
+        self.group,self.protected,self.depart,self.mark,self.last,self.high=nil,nil,nil,nil,nil,nil
     end
     local function stage(p,side,dist)
         return {x=p.x+side*dist*math.cos(p.h)+dist*math.sin(p.h),
@@ -69,7 +92,7 @@ function E.new(w,api,notify)
         if api.occupied(w.me,at,6) then return end
         wing.queued=true
         crew:spawn_async({model=aviator,x=at.x,y=at.y,z=at.z,heading=p.h,snap_ground=false,
-            mission_entity=true,visible=false,block_non_temp_events=true,invincible=true,
+            mission_entity=true,visible=false,block_non_temp_events=true,invincible=false,
             behavior="none",timeout_ms=4500,search_radius=10},function(ped,err)
             if not valid(ped) or ped==w.me or self.crewHandles[ped] then
                 log("VIMil | escort pilot failed "..wing.side.." "..tostring(err))
@@ -80,8 +103,7 @@ function E.new(w,api,notify)
             self.crewHandles[ped]=true
             call("ENTITY::SET_ENTITY_VISIBLE","h,b->",ped,false)
             call("ENTITY::FREEZE_ENTITY_POSITION","h,b->",ped,true)
-            local group=call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",w.me)
-            if group then call("PED::SET_PED_RELATIONSHIP_GROUP_HASH","h,u32->",ped,group) end
+            if self.group then call("PED::SET_PED_RELATIONSHIP_GROUP_HASH","h,u32->",ped,self.group) end
             log("VIMil | Navy pilot ready "..wing.side)
         end)
     end
@@ -102,14 +124,51 @@ function E.new(w,api,notify)
         if not here or api.distance(here,wing.at)>12 then return end
         wing.h=h
         call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",h,true,true)
-        call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",h,false,true,false)
-        call("ENTITY::SET_ENTITY_INVINCIBLE","h,b->",h,true)
         call("ENTITY::SET_ENTITY_VISIBLE","h,b->",h,false)
         call("ENTITY::FREEZE_ENTITY_POSITION","h,b->",wing.ped,false)
         call("PED::SET_PED_INTO_VEHICLE","h,h,i32->",wing.ped,h,-1)
         log("VIMil | escort aircraft acquired "..wing.side)
     end
-    local function guide(wing,dt,target,vx,vy,vz,speed,pitch,bank,yaw)
+    local function friendlyTarget(h)
+        if not valid(h) or h==w.me or h==self.lead or self.crewHandles[h] then return true end
+        for _,other in self.wings do if other.h==h then return true end end
+        return false
+    end
+    local function targetFor(wing,at,p)
+        local mark=self.mark
+        if not mark or not self.safe or friendlyTarget(mark) then return nil end
+        local to=position(mark)
+        if not to or not E.clearLane(at,to,p) then return nil end
+        for _,other in self.wings do
+            if other~=wing and other.h then
+                local b=position(other.h)
+                if not b or not E.clearLane(at,to,b) then return nil end
+            end
+        end
+        local dx,dy=to.x-at.x,to.y-at.y
+        if dy*math.cos(p.h)-dx*math.sin(p.h)<0.55*math.sqrt(dx*dx+dy*dy) then return nil end
+        return to
+    end
+    local function move(wing,at,x,y,z,dt)
+        local h=wing.h
+        local actual=call("ENTITY::GET_ENTITY_SPEED","h->f32",h)
+        -- Some VISE aircraft sleep at streaming distance despite velocity commands.
+        -- Wake them and advance only by the missing movement, never a full slot jump.
+        if actual and actual<2 and (x*x+y*y+z*z)>25^2 then
+            wing.sleep=(wing.sleep or 0)+dt
+            if wing.sleep>0.15 then
+                if wing.sleep>0.9 then
+                    call("ENTITY::FREEZE_ENTITY_POSITION","h,b->",h,false)
+                    call("ENTITY::SET_ENTITY_DYNAMIC","h,b->",h,true)
+                    wing.sleep=0.2
+                end
+                local step=math.min(dt,0.06)
+                call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,at.x+x*step,at.y+y*step,at.z+z*step,true,true,true,0)
+            end
+        else wing.sleep=0 end
+        call("ENTITY::SET_ENTITY_VELOCITY","h,v3->",h,x,y,z)
+    end
+    local function guide(wing,dt,target,vx,vy,vz,speed,pitch,bank,yaw,p)
         local h=wing.h
         if not available(h,wing) or not valid(wing.ped) or call("PED::IS_PED_DEAD_OR_DYING","h,b->b",wing.ped,true) then
             wing.failed=true
@@ -129,9 +188,17 @@ function E.new(w,api,notify)
         local at=position(h)
         if not at then return false end
         local gap=api.distance(target,at)
-        if not wing.joined or gap>260 then
+        local leadGap=api.distance(at,p)
+        -- Streaming and boosted lead speeds can put the AI outside the simulation
+        -- bubble. Recover only far behind, into a clear, delayed slot.
+        local rear=(at.y-p.y)*math.cos(p.h)-(at.x-p.x)*math.sin(p.h)
+        local recover=gap>275 and leadGap>330 and rear< -200 and api.distance(target,p)>85
+            and not api.occupied(w.me,target,22)
+        if not wing.joined or recover then
+            if recover then log("VIMil | distant escort rejoined "..wing.side) end
             call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,target.x,target.y,target.z,true,true,true,0)
             at=target
+            gap=0
         end
         if not wing.joined then
             wing.joined=true
@@ -139,8 +206,14 @@ function E.new(w,api,notify)
                 call("ENTITY::SET_ENTITY_VISIBLE","h,b->",ent,true)
                 call("ENTITY::SET_ENTITY_ALPHA","h,i32,b->",ent,255,false)
             end
+            call("ENTITY::SET_ENTITY_DYNAMIC","h,b->",h,true)
+            call("ENTITY::FREEZE_ENTITY_POSITION","h,b->",h,false)
+            for _,ent in {h,wing.ped} do
+                if filter(ent,false) then self.protected[ent]=true else self.safe=false end
+            end
             call("VEHICLE::SET_VEHICLE_ENGINE_ON","h,b,b,b->",h,true,true,false)
             call("VEHICLE::CONTROL_LANDING_GEAR","h,i32->",h,0)
+            call("VEHICLE::SET_VEHICLE_FORWARD_SPEED","h,f32,b->",h,math.max(50,speed),false)
             log("VIMil | pilot seated "..wing.side)
         end
         -- Fly a moving intercept point ahead of each rear slot. Correct drift
@@ -152,14 +225,110 @@ function E.new(w,api,notify)
                 wing.ped,h,none,none,target.x+vx*3,target.y+vy*3,target.z+vz*3,
                 4,math.max(50,speed),35,-1,0,0,0,0,0,0,0)
         end
-        local k=math.min(1.9,85/math.max(gap,1))
-        if pitch then call("ENTITY::SET_ENTITY_ROTATION","h,v3,i32,b->",h,pitch,bank,yaw,2,true) end
-        call("ENTITY::SET_ENTITY_VELOCITY","h,v3->",h,vx+(target.x-at.x)*k,vy+(target.y-at.y)*k,vz+(target.z-at.z)*k)
+        if not wing.cap or speed+75>wing.cap then
+            wing.cap=math.max(210,speed+130)
+            call("ENTITY::SET_ENTITY_MAX_SPEED","h,f32->",h,wing.cap)
+        end
+        -- Integrate bounded drift correction when physical speed limits stop
+        -- the wing closing. Never shift through a nearby aircraft.
+        if gap>45 and leadGap>100 and rear< -65 then
+            local fraction=math.min(0.15,dt*math.min(125,(gap-45)*2)/gap)
+            local step={x=at.x+(target.x-at.x)*fraction,y=at.y+(target.y-at.y)*fraction,z=at.z+(target.z-at.z)*fraction}
+            if api.distance(step,p)>95 then
+                call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,step.x,step.y,step.z,true,true,true,0)
+                at=step
+            end
+        end
+        local k=math.min(1.65,95/math.max(gap,1))
+        local x,y,z=vx+(target.x-at.x)*k,vy+(target.y-at.y)*k,vz+(target.z-at.z)*k
+        local sep=api.distance(at,p)
+        if sep<65 then
+            local push=(65-sep)*1.6/math.max(sep,1)
+            x+=(at.x-p.x)*push
+            y+=(at.y-p.y)*push
+            z+=math.max(0,at.z-p.z)*push+8
+        end
+        local floor=call("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND","h,b->f32",h,true)
+        if floor and floor>=0 and floor<37 then
+            z=math.max(z,math.min(32,(37-floor)*1.3))
+            pitch=math.max(pitch or 0,0.22)
+        end
+        local to=targetFor(wing,at,p)
+        if to then
+            local dx,dy,dz=to.x-at.x,to.y-at.y,to.z-at.z
+            yaw=math.atan2(-dx,dy)
+            pitch=math.atan2(dz,math.sqrt(dx*dx+dy*dy))
+        end
+        local f=1-math.exp(-dt*5)
+        if pitch and bank and yaw then
+            wing.pitch=angle(wing.pitch,pitch,f)
+            wing.bank=angle(wing.bank,bank,f)
+            wing.yaw=angle(wing.yaw,yaw,f)
+            call("ENTITY::SET_ENTITY_ROTATION","h,v3,i32,b->",h,wing.pitch,wing.bank,wing.yaw,2,true)
+        end
+        move(wing,at,x,y,z,dt)
+        wing.cool=(wing.cool or 0)-dt
+        if to and wing.cool<=0 and wing.yaw and math.cos(wing.yaw-yaw)>0.99 and math.cos(wing.pitch-pitch)>0.99 then
+            wing.cool=0.35
+            call("TASK::TASK_VEHICLE_SHOOT_AT_COORD","h,v3,f32->",wing.ped,to.x,to.y,to.z,5)
+            if wing.firing~=self.mark then log("VIMil | support fire ordered "..wing.side) end
+            wing.firing=self.mark
+        elseif not to and wing.firing then
+            wing.firing=nil
+            wing.order=0
+        end
         wing.gap=gap
         return true
     end
-    function self:tick(dt)
+    local function leave(p)
+        self.depart=0
+        self.mark=nil
+        for _,wing in self.wings do
+            wing.exitHeading=p.h
+            wing.order=0
+        end
+        log("VIMil | landing breakaway / climbing clear")
+        notify("Escort breaking away")
+    end
+    local function flyAway(dt)
+        self.depart+=dt
+        local age=self.depart
+        for _,wing in self.wings do
+            if not wing.joined or not available(wing.h,wing) or pilot(wing.h)~=wing.ped then continue end
+            local at=position(wing.h)
+            if not at then continue end
+            local side=wing.side
+            local heading=wing.exitHeading-side*math.min(1,age/2.5)*0.98
+            local speed=math.max(90,self.last.speed)
+            local x,y=-math.sin(heading)*speed,math.cos(heading)*speed
+            local z=if age<3 then 38 else 20
+            if wing.order==0 then
+                wing.order=1
+                call("TASK::TASK_PLANE_MISSION","h,h,h,h,v3,i32,f32,f32,f32,i32,v3,v3->",
+                    wing.ped,wing.h,none,none,at.x+x*10,at.y+y*10,at.z+320,4,speed,35,-1,0,0,0,0,0,0,0)
+            end
+            local f=1-math.exp(-dt*5)
+            wing.pitch=angle(wing.pitch,math.atan2(z,speed),f)
+            wing.bank=angle(wing.bank,if age<2.5 then side*0.46 else 0,f)
+            wing.yaw=angle(wing.yaw,heading,f)
+            call("ENTITY::SET_ENTITY_ROTATION","h,v3,i32,b->",wing.h,wing.pitch,wing.bank,wing.yaw,2,true)
+            move(wing,at,x,y,z,dt)
+        end
+        if age>=8 then
+            log("VIMil | flyaway complete")
+            local lead=self.lead
+            self:clear()
+            self.lead,self.cancelled=lead,true
+        end
+    end
+    function self:tick(dt,menuOpen)
+        if self.depart then flyAway(dt) return end
         local h=w.riding
+        if self.lead~=h and self.active and self.count>0 and self.last then
+            leave(self.last.p)
+            flyAway(dt)
+            return
+        end
         if self.lead~=h then
             self:clear()
             self.lead=h
@@ -178,6 +347,11 @@ function E.new(w,api,notify)
         end
         local speed=call("ENTITY::GET_ENTITY_SPEED","h->f32",h) or 0
         local air=call("ENTITY::IS_ENTITY_IN_AIR","h->b",h)==true
+        if self.active and self.last and self.count>0 and not air then
+            leave(self.last.p)
+            flyAway(dt)
+            return
+        end
         if not air then
             self.airtime=0
             self.cancelled=false
@@ -188,12 +362,23 @@ function E.new(w,api,notify)
             return
         end
         self.landed=0
-        if self.cancelled then return end
+        local agl=call("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND","h,b->f32",h,true)
+        if self.cancelled then
+            if agl and agl>100 then self.cancelled=false else return end
+        end
         if not self.active then
             if speed<30 or call("ENTITY::IS_ENTITY_IN_WATER","h->b",h) then self.airtime=0 return end
             self.airtime+=dt
             if self.airtime<1.5 then return end
+            if agl and agl>=0 and agl<30 then return end
             self.active=true
+            self.history={}
+            self.protected={}
+            self.group=call("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",w.me)
+            self.safe=self.group~=nil and self.group~=0
+            for _,ent in {w.me,h} do
+                if self.safe and filter(ent,false) then self.protected[ent]=true else self.safe=false end
+            end
             self.age,self.report=0,0
             self.wings={{side=-1},{side=1}}
             for _,hash in {fighter,aviator} do call("STREAMING::REQUEST_MODEL","u64->",hash) end
@@ -216,22 +401,51 @@ function E.new(w,api,notify)
         local vx,vy,vz=call("ENTITY::GET_ENTITY_VELOCITY","h,i32->v3",h,-1)
         if not vx then return end
         local pitch,bank,yaw=call("ENTITY::GET_ENTITY_ROTATION","h,i32->v3",h,2)
+        if agl and agl>65 then self.high=true end
+        if self.count>0 and agl and agl>=0 and agl<65 and
+            ((self.high and vz< -1.5 and agl+vz*2<33) or (agl<27 and vz<=0) or (speed<43 and agl<45)) then
+            leave(p)
+            flyAway(dt)
+            return
+        end
+        self.last={time=self.age,p=table.clone(p),vx=vx,vy=vy,vz=vz,speed=speed,pitch=pitch,bank=bank,yaw=yaw}
+        table.insert(self.history,self.last)
+        while #self.history>1 and self.history[2].time<self.age-0.55 do table.remove(self.history,1) end
+        if menuOpen or self.age>(self.markUntil or 0) then self.mark=nil end
+        if not menuOpen and self.safe and self.count==2 and self.age>=(self.checkFire or 0) and api.shooting() then
+            self.checkFire=self.age+0.09
+            local mark=api.target(h,p)
+            self.mark=if friendlyTarget(mark) then nil else mark
+            self.markUntil=self.age+1.5
+        end
         local count=0
         for _,wing in self.wings do
             if not wing.queued then recruit(wing,p) end
             if not valid(wing.ped) then continue end
             if not wing.h then acquire(wing,p) end
-            if wing.h and guide(wing,dt,E.slot(p,wing.side,speed),vx,vy,vz,speed,pitch,bank,yaw) then count+=1 end
+            local delay=if wing.side<0 then 0.32 else 0.44
+            local sample=self.history[1]
+            for _,frame in self.history do
+                if frame.time>self.age-delay then break end
+                sample=frame
+            end
+            local slot=E.slot(sample.p,wing.side,sample.speed)
+            if wing.h and guide(wing,dt,slot,sample.vx,sample.vy,sample.vz,sample.speed,sample.pitch,sample.bank,sample.yaw,p) then count+=1 end
         end
         if count~=self.count then
             self.count=count
             log("VIMil | piloted escorts "..count.."/2")
-            if count==2 then notify("Navy flight / Both pilots in formation") end
+            if count==2 then
+                log("VIMil | crew damage filters active="..tostring(self.safe))
+                notify(if self.safe then "Navy flight / Both pilots in formation" else "Escort joined / Support fire disabled")
+            end
         end
         self.report-=dt
         if count==2 and self.report<=0 then
             self.report=5
-            log(string.format("VIMil | formation error left %.1fm right %.1fm",self.wings[1].gap,self.wings[2].gap))
+            local left=call("ENTITY::GET_ENTITY_SPEED","h->f32",self.wings[1].h) or 0
+            local right=call("ENTITY::GET_ENTITY_SPEED","h->f32",self.wings[2].h) or 0
+            log(string.format("VIMil | formation error left %.1fm right %.1fm, height %.1fm, speeds %.0f/%.0f/%.0f",self.wings[1].gap,self.wings[2].gap,agl or -1,speed,left,right))
         end
     end
     return self

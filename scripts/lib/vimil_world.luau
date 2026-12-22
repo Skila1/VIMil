@@ -90,7 +90,53 @@ function W.new(s,t,record,notify,save)
         end
         return nil
     end
+    local attackKeys={}
+    if vise.joaat then
+        for _,key in {"input_veh_fly_attack","input_veh_attack","input_veh_attack2"} do
+            table.insert(attackKeys,vise.joaat(key))
+        end
+    end
+    local function shooting()
+        if call("PED::IS_PED_SHOOTING","h->b",self.me) then return true end
+        for _,key in attackKeys do
+            if call("PAD::IS_CONTROL_PRESSED","i32,u32->b",0,key) then return true end
+        end
+        return false
+    end
+    local function fireTarget(plane,p)
+        local function usable(h)
+            return valid(h) and h~=plane and h~=self.me and not self.people[h]
+        end
+        local idx=call("PLAYER::GET_PLAYER_INDEX","->i32") or 0
+        for _,name in {"PLAYER::GET_PLAYER_TARGET_ENTITY","PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT"} do
+            buffer.fill(rayEntity,0,0)
+            if call(name,"i32,buf->b",idx,rayEntity) then
+                local h=buffer.tostring(rayEntity)
+                if usable(h) then return h end
+            end
+        end
+        local current=call("PED::GET_CURRENT_TARGET_FOR_PED","h->h",self.me)
+        if usable(current) then return current end
+        local x,y,z=call("ENTITY::GET_ENTITY_FORWARD_VECTOR","h->v3",plane)
+        if not x then return nil end
+        local ray=call("SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE",
+            "v3,v3,i32,h,i32->i32",p.x,p.y,p.z,p.x+x*850,p.y+y*850,p.z+z*850,-1,plane,4)
+        if not ray or ray==0 then return nil end
+        buffer.fill(rayEntity,0,0)
+        buffer.fill(rayHit,0,0)
+        if call("SHAPETEST::GET_SHAPE_TEST_RESULT","i32,buf,buf,buf,buf,b->i32",ray,rayHit,rayPoint,rayNormal,rayEntity,false)==2 and buffer.readi32(rayHit,0)~=0 then
+            local h=buffer.tostring(rayEntity)
+            if usable(h) then return h end
+        end
+        return nil
+    end
+    local function protect(h,allow,group)
+        local ok=pcall(vise.native.call,"ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP","h,b,u32->",h,allow,group)
+        return ok
+    end
+    self.autopilot=require("vimil_autopilot").new(self,call,position,notify)
     self.escort=require("vimil_escort").new(self,{call=call,valid=valid,same=same,position=position,
+        shooting=shooting,target=fireTarget,protect=protect,
         crew=NPC.Director.new(),occupied=occupied,find=findWing,distance=t.distance},notify)
     function self:sample()
         local h=H.player_ped()
@@ -485,7 +531,7 @@ function W.new(s,t,record,notify,save)
         return self.asset and Vehicles.repair(self.asset.h,true,false)
     end
     function self:cleanup(keepAlliance)
-        if not keepAlliance then self.escort:clear() end
+        if not keepAlliance then self.autopilot:stop() self.escort:clear() end
         if not keepAlliance and baseline~=nil then
             H.set_relationship_between_groups(baseline,military,player)
             baseline=nil
