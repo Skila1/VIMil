@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.4.4 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.5.5 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -59,11 +59,29 @@ Each specialty has five tiers at 0, 120, 400, 900 and 1,600 specialty XP. The Me
 
 ### Controller flight maneuvers
 
-In a fixed-wing aircraft, push the left stick hard left or right, let it return to center, then flick it in the same direction within 0.34 seconds. This performs a barrel roll in that direction. Hold **RB** on the second flick for a climbing double corkscrew. Holding the stick out, changing direction without centering or a partial release cannot trigger a roll.
+In a fixed-wing aircraft, push the left stick hard left or right, let it return to center, then flick it in the same direction within 0.34 seconds. This performs a barrel roll in that direction. Tap **RB** with the second flick for a climbing double corkscrew. Holding the stick out, changing direction without centering or a partial release cannot trigger a roll.
 
-After activation, **hold A** to keep rolling in the same direction. Release A to finish the current turn and recover the entry angle. A by itself never starts a roll.
+After activation, **hold A** to keep rolling in the same direction. Release A to finish the current turn and recover the entry angle. During a roll, A takes priority over boost. Release A before using boost after a roll.
 
 Fly at least 30 m/s and allow 55 m above the ground for a roll or 100 m for the corkscrew. Both maneuvers return to the pitch, bank and heading you had at the start. The camera follows your position while keeping the viewing angle, tilt, offset and field of view captured at the second flick. It blends back to the normal flight camera afterward. The terminal blocks gesture input. Use the autopilot toggle to interrupt a maneuver.
+
+### Jet boost and post-stall control
+
+In normal jet flight above 35 m, hold **A** for 0.2 seconds to light the afterburner. Thrust builds over several seconds with a blue-white exhaust burst. Release A to coast. Speed drops by 14 m/s each second, about 39 seconds from full boost back to cruise. Hold LT to brake faster, or press A again to resume boosting. Rolls and RB controls remain available during the coast. Boost increases speed along the current velocity vector. It does not rotate the jet or steer toward its nose. The LAZER requests 676 m/s to allow for drag. A live test measured 656–657 m/s at full boost against a reference of 130 m/s. A running engine, fuel in the game tank and a nonempty VIMil reserve (where applicable) are required. The exhaust glow uses the measured nozzle depth with an aft offset. It is hidden when viewed from in front.
+
+Powered jets enter stabilized manual flight at 1,450 m and hand back to normal physics below 1,250 m. Use the left stick to bank and pitch, RT to accelerate and LT to slow down. A gentle climb limit starts above 5,400 m and levels off at 6,250 m. This is a VIMil flight controller. The game engine's hard world boundary remains unverified.
+
+With both pilot and jet weapons unselected and at least 90 m of clearance, hold **RB** for a third of a second. The jet keeps its incoming velocity as you rotate the nose. Pull the left stick back to pitch up, push forward to pitch down, or move sideways to yaw. Release RB and use **RT** for normal thrust or **A** for an afterburner launch along your new heading. Without either input, the jet automatically recovers after two seconds.
+
+| While holding RB | Maneuver |
+| --- | --- |
+| Left stick | Steer the nose freely |
+| D-pad up | Cobra, a 115° pitch-up and recovery |
+| D-pad down | Kulbit, a tight 360° backflip |
+| D-pad left | J-turn, a 180° reversal |
+| D-pad right | Flat spin until RB is released |
+
+The first three moves finish their rotation before redirecting thrust. The flat spin stops on release. All four retain incoming momentum during rotation. RB shortcuts still work with Y, X and R3. Use a quick RB press on the second stick flick for a double corkscrew. Holding RB first enters vector control. Boost and post-stall modes disengage autopilot and release control near the ground.
 
 ### Fixed-wing autopilot
 

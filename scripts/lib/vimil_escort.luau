@@ -8,6 +8,9 @@ local jets={
     ["0xE083106878133705"]=true, -- vise-validate: model-hash
     ["0xA12D0ADFB58E0BC1"]=true, -- vise-validate: model-hash
 }
+function E.isJet(hash)
+    return type(hash)=="string" and jets["0x"..hash:sub(3):upper()]==true
+end
 function E.slot(p,side,speed)
     local back=70+math.clamp(speed*0.32,0,70)
     local right=side*(44+back*0.12)
@@ -167,8 +170,11 @@ function E.new(w,api,notify)
         if prev and (not self.last or self.depart or api.distance(at,self.last.p)>65) then
             local dx,dy,dz=prev.x-at.x,prev.y-at.y,prev.z-at.z
             local miss=math.sqrt(dx*dx+dy*dy+dz*dz)
-            if miss>0.25 and miss<14 and dx*prev.vx+dy*prev.vy+dz*prev.vz>0 then
-                local fraction=math.min(1,math.min(0.06,dt)*150/miss)
+            -- At 30 Hz an afterburner pass travels over 22 m per tick.
+            -- Scale the catch-up budget by actual commanded travel.
+            local expected=math.sqrt(prev.vx^2+prev.vy^2+prev.vz^2)*math.min(dt,0.06)
+            if miss>0.25 and miss<math.max(14,expected*1.65) and dx*prev.vx+dy*prev.vy+dz*prev.vz>0 then
+                local fraction=math.min(1,math.max(math.min(0.06,dt)*150,expected*1.1)/miss)
                 at={x=at.x+dx*fraction,y=at.y+dy*fraction,z=at.z+dz*fraction}
                 call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,at.x,at.y,at.z,true,true,true,0)
             end
@@ -241,7 +247,7 @@ function E.new(w,api,notify)
         end
         -- Integrate bounded drift correction when physical speed limits stop
         -- the wing closing. Never shift through a nearby aircraft.
-        if gap>45 and leadGap>100 and rear< -65 then
+        if gap>45 and leadGap>100 and rear< -65 and speed<200 then
             local fraction=math.min(0.15,dt*math.min(125,(gap-45)*2)/gap)
             local step={x=at.x+(target.x-at.x)*fraction,y=at.y+(target.y-at.y)*fraction,z=at.z+(target.z-at.z)*fraction}
             if api.distance(step,p)>95 then
@@ -249,7 +255,7 @@ function E.new(w,api,notify)
                 at=step
             end
         end
-        local k=math.min(1.65,95/math.max(gap,1))
+        local k=math.min(1.65,math.max(95,speed*0.35)/math.max(gap,1))
         local x,y,z=vx+(target.x-at.x)*k,vy+(target.y-at.y)*k,vz+(target.z-at.z)*k
         local sep=api.distance(at,p)
         if sep<65 then
@@ -259,7 +265,7 @@ function E.new(w,api,notify)
             z+=math.max(0,at.z-p.z)*push+8
         end
         local floor=call("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND","h,b->f32",h,true)
-        if floor and floor>=0 and floor<37 then
+        if at.z<1450 and floor and floor>=0 and floor<37 then
             z=math.max(z,math.min(32,(37-floor)*1.3))
             pitch=math.max(pitch or 0,0.22)
         end
@@ -347,7 +353,7 @@ function E.new(w,api,notify)
         if self.qualified==nil then
             local hash=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)
             if type(hash)~="string" then return end
-            self.qualified=jets["0x"..hash:sub(3):upper()]==true
+            self.qualified=E.isJet(hash)
         end
         if not self.qualified then return end
         if pilot(h)~=w.me then
@@ -356,7 +362,8 @@ function E.new(w,api,notify)
             return
         end
         local speed=call("ENTITY::GET_ENTITY_SPEED","h->f32",h) or 0
-        local air=call("ENTITY::IS_ENTITY_IN_AIR","h->b",h)==true
+        local upper=w.pos and w.pos.z>1450
+        local air=upper or call("ENTITY::IS_ENTITY_IN_AIR","h->b",h)==true
         if self.active and self.last and self.count>0 and not air then
             leave(self.last.p)
             flyAway(dt)
@@ -373,6 +380,7 @@ function E.new(w,api,notify)
         end
         self.landed=0
         local agl=call("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND","h,b->f32",h,true)
+        if upper and (not agl or agl<100) then agl=w.pos.z end
         if self.cancelled then
             if agl and agl>100 then self.cancelled=false else return end
         end
@@ -412,7 +420,7 @@ function E.new(w,api,notify)
         if not vx then return end
         local pitch,bank,yaw=call("ENTITY::GET_ENTITY_ROTATION","h,i32->v3",h,2)
         if agl and agl>65 then self.high=true end
-        if self.count>0 and agl and agl>=0 and agl<65 and
+        if not (w.jet and w.jet.stall) and self.count>0 and agl and agl>=0 and agl<65 and
             ((self.high and vz< -1.5 and agl+vz*2<33) or (agl<27 and vz<=0) or (speed<43 and agl<45)) then
             leave(p)
             flyAway(dt)
@@ -433,13 +441,20 @@ function E.new(w,api,notify)
             if not wing.queued then recruit(wing,p) end
             if not valid(wing.ped) then continue end
             if not wing.h then acquire(wing,p) end
-            local delay=if wing.side<0 then 0.32 else 0.44
+            local delay=math.min(if wing.side<0 then 0.32 else 0.44,65/math.max(speed,1))
             local sample=self.history[1]
             for _,frame in self.history do
                 if frame.time>self.age-delay then break end
                 sample=frame
             end
             local slot=E.slot(sample.p,wing.side,sample.speed)
+            if w.jet and w.jet.stall and not w.jet.stall.launch then
+                -- Remain behind the incoming flight path while the lead pivots.
+                local entry=table.clone(sample.p)
+                entry.h=w.jet.stall.entry
+                slot=E.slot(entry,wing.side,sample.speed)
+                slot.z+=28
+            end
             if wing.h and guide(wing,dt,slot,sample.vx,sample.vy,sample.vz,sample.speed,sample.pitch,sample.bank,sample.yaw,p) then count+=1 end
         end
         if count~=self.count then

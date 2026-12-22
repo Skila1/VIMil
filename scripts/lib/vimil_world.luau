@@ -135,6 +135,10 @@ function W.new(s,t,record,notify,save)
         return ok
     end
     self.autopilot=require("vimil_autopilot").new(self,call,position,notify)
+    self.jet=require("vimil_jet").new(self,{call=call,valid=valid,position=position,
+        hash=vise.joaat,log=vise.log,isJet=function(h)
+            return require("vimil_escort").isJet(call("ENTITY::GET_ENTITY_MODEL","h->u64",h))
+        end},notify)
     self.escort=require("vimil_escort").new(self,{call=call,valid=valid,same=same,position=position,
         shooting=shooting,target=fireTarget,protect=protect,
         crew=NPC.Director.new(),occupied=occupied,find=findWing,distance=t.distance},notify)
@@ -531,7 +535,7 @@ function W.new(s,t,record,notify,save)
         return self.asset and Vehicles.repair(self.asset.h,true,false)
     end
     function self:cleanup(keepAlliance)
-        if not keepAlliance then self.autopilot:stop() self.escort:clear() end
+        if not keepAlliance then self.jet:stop() self.autopilot:stop() self.escort:clear() end
         if not keepAlliance and baseline~=nil then
             H.set_relationship_between_groups(baseline,military,player)
             baseline=nil

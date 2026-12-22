@@ -98,14 +98,51 @@ local function gate(ui,c,j)
     ring(j.route[j.stage+1],16,green)
     ring(j.route[j.stage],48,gold)
 end
+-- Project the exhaust along the aircraft axis, rooted at its engine bone.
+local function plume(ui,f)
+    local project=ui.hooks and ui.hooks.world_to_screen
+    if not project then return end
+    local d=ui.draw
+    local x,y=project(f.x,f.y,f.z)
+    if not x or not y then return end
+    local ox,oy=project(f.origin.x,f.origin.y,f.origin.z)
+    if not ox or not oy then return end
+    local len=3.8*f.power+4.5*f.flash
+    local a,b=project(f.x-f.fx*len,f.y-f.fy*len,f.z-f.fz*len)
+    if not a or not b or (a-x)*(x-ox)+(b-y)*(y-oy)<0 then return end
+    local width,height=d.width(),d.height()
+    x,y,a,b=x*width,y*height,a*width,b*height
+    local radius=math.clamp(math.sqrt((x-ox*width)^2+(y-oy*height)^2)*0.45,5,16)*(0.7+0.32*f.power+0.25*f.flash)
+    local function dot(cx,cy,r,color)
+        d.shape("soft",cx-r,cy-r,r*2,r*2,color)
+    end
+    for i=12,0,-1 do
+        local t=i/13
+        local px,py=x+(a-x)*t,y+(b-y)*t
+        local r=radius*(1-0.8*t)
+        dot(px,py,2*r,{55,117,255,0.27*(1-t)})
+        dot(px,py,r,{72,191,255,0.72*(1-t)})
+        dot(px,py,r*0.45,{250,249,255,0.94*(1-t)})
+    end
+    if f.flash>0 then
+        local r=radius*(1.1+2*(1-f.flash))
+        d.shape("ring",x-r,y-r,r*2,r*2,{195,235,255,0.6*f.flash})
+    end
+end
 function R.hud(ui,c)
     local ap=c.world.autopilot
-    if not c.duty and not c.notice and not (ap and ap.status) then return end
+    local jet=c.world.jet
+    if jet and jet.flame then plume(ui,jet.flame) end
+    if not c.duty and not c.notice and not (ap and ap.status) and not (jet and jet.status) then return end
     local d=ui.draw
     local x,y=d.width()-490,60
     local j=c.job
     local a=c.world.asset
-    if ap and ap.status then
+    if jet and jet.status then
+        local top=y+(if j then 194 else 90)
+        d.rect(x,top,442,44,bg)
+        text(d,jet.status,x+14,top+13,16,gold,395)
+    elseif ap and ap.status then
         local top=y+(if j then 194 else 90)
         d.rect(x,top,442,44,bg)
         text(d,"AP   "..ap.status,x+14,top+13,15,green,254)
