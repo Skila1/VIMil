@@ -58,3 +58,43 @@ air=false
 a:tick(0.05,false,false)
 assert(not a.plane)
 print("PASS: autopilot level hold, GPS turn, orbit, obstacle and ground climbs, manual override, scan failure and touchdown")
+
+local function flick(g,x,y)
+    return A.flick(g,x,y or 0,1/30)
+end
+for _,side in {-1,1} do
+    local g={}
+    flick(g,0)
+    for i=1,120 do assert(not flick(g,side)) end
+    assert(not flick(g,side*0.36) and not flick(g,side))
+    assert(not flick(g,0) and flick(g,side)==side)
+    for i=1,80 do assert(not flick(g,side)) end
+    flick(g,0) flick(g,side) flick(g,0)
+    assert(not flick(g,-side))
+    flick(g,0)
+    for i=1,18 do flick(g,0) end
+    assert(not flick(g,-side))
+    assert(not flick(g,0,0.8) and not flick(g,side))
+end
+local x,double=0,false
+local input={pad_axis=function(k) return if k=="LX" then x else 0 end,pad_is_down=function() return double end}
+local function stick(v,busy)
+    x=v
+    a:rollTick(1/30,input,busy,false)
+end
+air=true p.z=150
+stick(0) stick(1) stick(0) stick(1)
+assert(a.roll and a.roll.side==1)
+for i=1,80 do stick(1) end
+assert(not a.roll and math.abs(roll-2*math.pi)<0.01 and math.abs(vz)<0.01)
+stick(0) stick(-1) stick(0,true) stick(-1)
+assert(not a.roll)
+double=true
+stick(0) stick(-1) stick(0) stick(-1)
+assert(a.roll and a.roll.turns==2 and a.roll.side==-1)
+for i=1,100 do stick(0) end
+assert(not a.roll and math.abs(roll+4*math.pi)<0.01)
+p.z=15
+stick(0) stick(-1) stick(0) stick(-1)
+assert(not a.roll)
+print("PASS: left and right rolls, centre reset, long hold, diagonal, timeout, menu, altitude and double corkscrew")
