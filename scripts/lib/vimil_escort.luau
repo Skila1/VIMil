@@ -21,7 +21,9 @@ function E.slot(p,side,speed)
     local right=side*(44+back*0.12)
     local c,s=math.cos(p.h),math.sin(p.h)
     return {x=p.x+c*right+s*back,y=p.y+s*right-c*back,
-        z=p.z+math.max(14,44-speed*0.35)-math.clamp(math.sin(math.rad(p.pitch or 0))*back,-30,10),h=p.h}
+        -- Pitch used to push the slot down as the lead pulled up (and vice
+        -- versa). Use altitude from the same delayed frame as heading.
+        z=p.z+math.max(14,44-speed*0.35),h=p.h}
 end
 -- A shot is withheld if a friendly is in the firing corridor or near the impact.
 function E.clearLane(from,to,friend)
@@ -90,7 +92,7 @@ function E.new(w,api,notify)
         self.wings={}
         self.checkFire,self.markUntil=nil,nil
         self.history={}
-        self.group,self.protected,self.depart,self.mark,self.last,self.high=nil,nil,nil,nil,nil,nil
+        self.group,self.protected,self.depart,self.mark,self.last=nil,nil,nil,nil,nil
     end
     local function stage(p,side,dist)
         return {x=p.x+side*dist*math.cos(p.h)+dist*math.sin(p.h),
@@ -282,9 +284,11 @@ function E.new(w,api,notify)
             z+=math.max(0,at.z-p.z)*push+8
         end
         local floor=call("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND","h,b->f32",h,true)
-        if at.z<1450 and floor and floor>=0 and floor<37 then
-            z=math.max(z,math.min(32,(37-floor)*1.3))
-            pitch=math.max(pitch or 0,0.22)
+        -- Limit descent only when this wing would cross its clearance
+        -- floor in the next half second. Keep normal low passes level.
+        if at.z<1450 and floor and floor>=0 and floor+math.min(0,z)*0.5<12 then
+            z=math.max(z,math.min(32,(12-floor)*2))
+            pitch=math.max(pitch or 0,math.atan2(z,math.max(speed,1)))
         end
         local to=targetFor(wing,at,p)
         if to then
@@ -404,14 +408,23 @@ function E.new(w,api,notify)
             if self.retry>0 then return end
             self.retry=nil
         end
+        local low=agl and agl>=0 and agl<65
+        local gearUp=(low or self.cancelled) and call("VEHICLE::GET_LANDING_GEAR_STATE","h->i32",h)==3
         if self.cancelled then
-            if agl and agl>100 then self.cancelled=false else return end
+            if gearUp or (agl and agl>100) then self.cancelled=false else return end
+        end
+        if low and not gearUp then
+            self.airtime=0
+            if self.active and self.last and self.count>0 then
+                leave(self.last.p)
+                flyAway(dt)
+            elseif self.active then self:clear() end
+            return
         end
         if not self.active then
             if speed<30 or call("ENTITY::IS_ENTITY_IN_WATER","h->b",h) then self.airtime=0 return end
             self.airtime+=dt
             if self.airtime<1.5 then return end
-            if agl and agl>=0 and agl<30 then return end
             self.active=true
             self.history={}
             self.protected={}
@@ -442,13 +455,6 @@ function E.new(w,api,notify)
         local vx,vy,vz=call("ENTITY::GET_ENTITY_VELOCITY","h,i32->v3",h,-1)
         if not vx then return end
         local pitch,bank,yaw=call("ENTITY::GET_ENTITY_ROTATION","h,i32->v3",h,2)
-        if agl and agl>65 then self.high=true end
-        if not (w.jet and w.jet.stall) and self.count>0 and agl and agl>=0 and agl<65 and
-            ((self.high and vz< -1.5 and agl+vz*2<33) or (agl<27 and vz<=0) or (speed<43 and agl<45)) then
-            leave(p)
-            flyAway(dt)
-            return
-        end
         self.last={time=self.age,p=table.clone(p),vx=vx,vy=vy,vz=vz,speed=speed,pitch=pitch,bank=bank,yaw=yaw}
         table.insert(self.history,self.last)
         while #self.history>1 and self.history[2].time<self.age-0.55 do table.remove(self.history,1) end

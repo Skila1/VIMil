@@ -6,7 +6,9 @@ local vx,vy,vz,roll,commands=0,0,0,0,0
 local initialPitch,initialBank,initialYaw=0,1,0
 local finalPitch,finalYaw=0,0
 local cameras,views=0,0
+local gear=3
 local function native(n,sig,h,...)
+    if n=="VEHICLE::GET_LANDING_GEAR_STATE" then return gear end
     if n=="CAMERA::GET_FINAL_RENDERED_CAM_COORD" then return p.x+1,p.y-3,p.z+2 end
     if n=="CAMERA::GET_FINAL_RENDERED_CAM_ROT" then return -0.1,0.4,1.1 end
     if n=="CAMERA::GET_FINAL_RENDERED_CAM_FOV" then return 24 end
@@ -105,6 +107,16 @@ local function stick(v,busy)
     a:chase(1/30,input,busy)
 end
 air=true p.z=150
+for _,state in {0,1,2,4} do
+    gear=state
+    for _,rb in {false,true} do
+        double=rb
+        stick(0) stick(1) stick(0) stick(1)
+        assert(not a.roll and cameras==0)
+    end
+end
+gear=3 double=false
+print("PASS: gear down or in transit blocks roll and corkscrew")
 w.jet={large=true}
 stick(0) stick(1) stick(0) stick(1)
 assert(not a.roll)
@@ -162,6 +174,16 @@ for i=1,60 do stick(1) end
 assert(not a.roll and cameras==0)
 print("PASS: hold A alone ignored, sustained 60 second roll, release restores entry angle without retrigger")
 
+held=true
+stick(0) stick(-1) stick(0) stick(-1)
+assert(a.roll)
+gear=2
+for _=1,70 do stick(0) end
+assert(not a.roll)
+gear=3 held=false
+for _=1,60 do stick(0) end
+assert(cameras==0)
+print("PASS: gear deployment finishes current roll and prevents repeats")
 local viewYaw,viewPitch,viewBank
 local range=12
 local function flycam(name,sig,h,...)

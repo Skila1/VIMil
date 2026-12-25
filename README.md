@@ -6,7 +6,7 @@ A standalone military career mod for VISE on PC. Report to Mile Zero Air Station
 
 ## Install
 
-Version 0.6.2 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
+Version 0.6.3 targets game build 1.0.2.1 and VISE ABI 1.1. Install [VISE](https://github.com/letilav0/VISE) and its standard Luau libraries first. No other career mod is required.
 
 Close the game, extract the archive and open PowerShell in the extracted folder. Run `.\Install-VIMil.ps1`. The default runner is `%LOCALAPPDATA%\VODKA`. For another location, use `.\Install-VIMil.ps1 -Target 'D:\Games\VODKA'`.
 
@@ -85,7 +85,7 @@ In a fixed-wing aircraft, push the left stick hard left or right, let it return 
 
 After activation, **hold A** to keep rolling in the same direction. Release A to finish the current turn and recover the entry angle. During a roll, A takes priority over boost. Release A before using boost after a roll.
 
-Fly at least 30 m/s and allow 55 m above the ground for a roll or 100 m for the corkscrew. Both maneuvers return to the pitch, bank and heading you had at the start. The camera follows your position while keeping the viewing angle, tilt, offset and field of view captured at the second flick. It blends back to the normal flight camera afterward. The terminal blocks gesture input. Use the autopilot toggle to interrupt a maneuver.
+Fully retract the landing gear before either roll. Lowering the wheels during a held roll ends the sequence after the current rotation. Fly at least 30 m/s and allow 55 m above the ground for a roll or 100 m for the corkscrew. Both maneuvers return to the pitch, bank and heading you had at the start. The camera follows your position while keeping the viewing angle, tilt, offset and field of view captured at the second flick. It blends back to the normal flight camera afterward. The terminal blocks gesture input. Use the autopilot toggle to interrupt a maneuver.
 
 ### Jet boost and post-stall control
 
@@ -113,9 +113,9 @@ Autopilot checks altitude and casts forward, downward and wingtip probes to clim
 
 ### Automatic jet escort
 
-Take the pilot seat of a P-996 LAZER, Nimbus, Shamal, Bottcher 020 or Bottcher 015A. Stay airborne at 30 m/s or more for 1.5 seconds and climb at least 30 m above terrain to call two Navy pilots. Ground speed alone never triggers the escort. This works on or off duty, including in jets acquired outside VIMil.
+Take the pilot seat of a P-996 LAZER, Nimbus, Shamal, Bottcher 020 or Bottcher 015A. Stay airborne at 30 m/s or more for 1.5 seconds to call two Navy pilots. Below 65 m above terrain, fully retract the landing gear first. Ground speed alone never triggers the escort. This works on or off duty, including in jets acquired outside VIMil.
 
-VIMil verifies both pilot seats. The left and right jets trail your movements by roughly 0.32 and 0.44 seconds, then ease into turns. On a low, descending approach or touchdown, they climb away in opposite directions for eight seconds. The departure works on roads as well as runways. A low pass can trigger the same behavior. Climb above 100 m to rejoin after a breakaway.
+VIMil verifies both pilot seats. The left and right jets follow turns, climbs and dives with the same 0.32 and 0.44 second delays, shortened at high speeds. With gear up they stay in formation on low passes and pull up individually for terrain. Below 65 m with gear down or moving, or on touchdown, they climb away for eight seconds. Retract the gear or climb above 100 m to rejoin after a breakaway.
 
 **Support fire** follows your attack on a detected entity. The pilots check the target, separation and firing path before issuing a burst. They hold fire if a friendly is too close to the target or between them and it. VIMil requests protection for the three aircraft and their occupants against damage from the player’s relationship group. This can include other NPCs in that group. Aircraft collisions are enabled once each pilot takes position. No blanket aircraft invincibility is applied.
 

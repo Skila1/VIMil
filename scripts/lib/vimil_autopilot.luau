@@ -185,6 +185,10 @@ function A.new(w,call,position,notify)
             return
         end
         if not self.roll then
+            if call("VEHICLE::GET_LANDING_GEAR_STATE","h->i32",h)~=3 then
+                self.gesture=nil
+                return
+            end
             self.gesture=self.gesture or {}
             local side=A.flick(self.gesture,x,y,dt)
             if not side then return end
@@ -211,7 +215,10 @@ function A.new(w,call,position,notify)
         -- Only an already active maneuver reads A. Recycle one revolution
         -- at a time so long holds never accumulate unbounded Euler angles.
         r.elapsed+=dt
-        local held=input.pad_is_down("A")
+        -- Finish the current rotation rather than abandoning the plane
+        -- inverted if the pilot deploys the wheels while holding A.
+        if not r.finish and call("VEHICLE::GET_LANDING_GEAR_STATE","h->i32",h)~=3 then r.finish=true end
+        local held=not r.finish and input.pad_is_down("A")
         if held and r.elapsed>=r.duration then
             r.elapsed-=r.duration
             r.duration=if r.turns==2 then 1.575 else 1.95

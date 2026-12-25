@@ -5,7 +5,8 @@ local height,vz,shots=140,0,0
 local firing=false
 local mark="target"
 local protections={}
-local motion,rotation={},{}
+local gear,tilt=3,0
+local motion,rotation,tilts={},{},{}
 local target={x=0,y=500,z=140}
 local w={riding="lead",me="me"}
 local planes,seats={},{}
@@ -28,9 +29,10 @@ local api={crew=crew,
     end,
     position=function(h) return if h=="lead" then lead elseif h=="target" then target else planes[h] end}
 function api.call(n,sig,h,...)
+    if n=="VEHICLE::GET_LANDING_GEAR_STATE" then return gear end
     if n=="PED::GET_PED_RELATIONSHIP_GROUP_HASH" then return 100 end
     if n=="ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND" then return height end
-    if n=="ENTITY::SET_ENTITY_ROTATION" then local x,y,z=... rotation[h]=z end
+    if n=="ENTITY::SET_ENTITY_ROTATION" then local x,y,z=... rotation[h]=z tilts[h]=x end
     if n=="TASK::TASK_VEHICLE_SHOOT_AT_COORD" then shots+=1 end
     if n=="ENTITY::GET_ENTITY_MODEL" then return "0x6C0088BE0B1440A1" end
     if n=="VEHICLE::GET_DRIVER_OF_VEHICLE" then return if h=="lead" then driver else seats[h] end
@@ -46,7 +48,7 @@ function api.call(n,sig,h,...)
     if n=="ENTITY::IS_ENTITY_IN_AIR" then return air end
     if n=="ENTITY::GET_ENTITY_SPEED" then return speed end
     if n=="ENTITY::GET_ENTITY_VELOCITY" then return 0,speed,vz end
-    if n=="ENTITY::GET_ENTITY_ROTATION" then return 0,0,lead.h end
+    if n=="ENTITY::GET_ENTITY_ROTATION" then return tilt,0,lead.h end
     if n=="STREAMING::HAS_MODEL_LOADED" then return true end
     if n=="VISE::_CREATE_VEHICLE" then
         local x,y,z=...
@@ -114,8 +116,29 @@ assert(math.abs(rotation[lh])<0.01)
 for _=1,5 do e:tick(0.1) end
 assert(rotation[lh]>0 and rotation[lh]<math.pi/2)
 lead.h=0
+height=21
+for i=1,12 do e:tick(0.1) end
+assert(not e.depart and e.count==2)
+for _,sign in {1,-1} do
+    tilt=sign*0.45 lead.pitch=math.deg(tilt) vz=sign*20
+    for _=1,4 do e:tick(0.1) end
+    assert(math.abs(tilts[lh])<0.001 and math.abs(tilts[rh])<0.001)
+    e:tick(0.1)
+    assert(tilts[lh]*sign>0 and math.abs(tilts[rh])<0.001)
+    e:tick(0.1)
+    assert(tilts[rh]*sign>0 and motion[lh][3]*sign>0 and not e.depart)
+    tilt=0 lead.pitch=0 vz=0
+    for _=1,22 do e:tick(0.1) end
+end
+height=7
+e:tick(0.1)
+assert(motion[lh][3]>0 and not e.depart)
+gear=0 height=66
+e:tick(0.1)
+assert(not e.depart)
 height=42 vz=-12
 e:tick(0.1)
+print("PASS: low pass, delayed climb and dive on both wings, terrain protection and gear gate")
 assert(e.depart and motion[lh][3]>0 and motion[rh][3]>0)
 air=false
 for _=1,20 do e:tick(0.1) end
@@ -125,7 +148,10 @@ assert(not protections.me and not protections.lead)
 height=140 vz=0
 assert(deleted==2 and not e.active)
 speed=0 e:tick(0.1)
-speed=55 air=true
+speed=55 air=true height=18
+for _=1,24 do e:tick(0.1) end
+assert(issued==2 and not e.active)
+gear=3
 for _=1,22 do e:tick(0.1) end
 w.riding=nil
 for _=1,85 do e:tick(0.1) end
@@ -133,6 +159,7 @@ assert(issued==4 and deleted==4)
 print("PASS: delayed turns, crew filters, friendly exclusions, target support, climbing split and cleanup")
 print("PASS: no ground spawn, sustained flight, two seated pilots with flight orders, rear-left and rear-right slots, turn, landing, second flight and exit")
 
+height=140
 local original=api.call
 api.call=function(n,...)
     if n=="ENTITY::GET_ENTITY_MODEL" then return "0xC4B9356855245200" end
